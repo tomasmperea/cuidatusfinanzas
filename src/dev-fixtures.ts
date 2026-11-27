@@ -1,6 +1,6 @@
 // SOLO DESARROLLO. Se importa dentro de `if (import.meta.env.DEV)`, así que no entra en el build.
 // Los JSON se sirven desde ../fixtures (fuera del repo) con el plugin `fixtures` de vite.config.ts.
-import { setAsistenteImpl, setRpcImpl, type TurnoIA } from './api';
+import { setAsistenteImpl, setInvestigarImpl, setRpcImpl, type TurnoIA } from './api';
 
 const ARCHIVO: Record<string, string> = {
   rpc_kpis: 'kpis', rpc_forecast: 'forecast', rpc_calendario_mes: 'calendario',
@@ -18,6 +18,8 @@ export function activarFixtures(params: URLSearchParams) {
     if (fallan.includes('all') || fallan.includes(name)) throw new Error('Fallo simulado (modo desarrollo)');
     if (name.startsWith('rpc_mov_') || name === 'rpc_pendiente_descartar') return simularEscritura(name, args);
     if (name === 'rpc_ia_marcar') return { ok: true };
+    if (name === 'rpc_analisis_estado') return analisisEstadoSim(String(args.p_id), params);
+    if (name === 'rpc_analisis_ultimo') return ultimoAnalisis ? { id: ultimoAnalisis.id, conversacion: ultimoAnalisis.conversacion, estado: 'listo' } : null;
     if (name === 'rpc_ia_conversaciones') return [
       { id: '11111111-1111-4111-8111-111111111111', ultimo: '2026-11-08T20:00:00Z', inicio: '2026-11-08T19:58:00Z', mensajes: 4,
         pregunta: 'Quiero cambiar la moto en 12 cuotas', titulo: 'Moto en 12 cuotas', veredicto: 'ajustado', guardado: true },
@@ -97,11 +99,28 @@ function simularEscritura(name: string, a: any) {
 let turno = 0;
 export function activarAsistenteFicticio(params: URLSearchParams) {
   const falla = params.get('asis') === 'error';
+  setInvestigarImpl(async (p) => {
+    await new Promise((r) => setTimeout(r, 300));
+    const id = `aaaaaaaa-0000-4000-8000-${String(++secAn).padStart(12, '0')}`;
+    analisisSim.set(id, { t0: Date.now(), p });
+    ultimoAnalisis = { id, conversacion: p.conversacion };
+    return { id, perfil: p.perfil ?? 'moderado', perfil_puntual: !!p.perfil };
+  });
   setAsistenteImpl(async (_c, mensaje): Promise<TurnoIA> => {
     await new Promise((r) => setTimeout(r, 400));
     if (falla) throw new Error('Llegaste al máximo de consultas de hoy.');
     turno++;
     const uso = { consultas_hoy: turno, tope_diario: 30, costo_usd: 0.04 };
+    // Fase 19: "¿dónde lo pongo?" → propuesta de análisis (o pregunta de plazo si falta)
+    if (/aguinaldo|invert|dónde lo pongo|qué hago con|arriesg|si pongo/i.test(mensaje) || /^(1 mes|3 meses|6 meses|1 año o más)$/.test(mensaje)) {
+      if (/arriesg/i.test(mensaje)) arriesgar = true;
+      if (/2,00 M|2\.000\.000/.test(mensaje)) montoAn = 2_000_000;
+      const plazo = mensaje.match(/(\d+) mes/)?.[1] ?? (/año/.test(mensaje) ? '12' : null);
+      if (!plazo && arriesgar && !plazoAn) return { id: 3, uso, respuesta: { tipo: 'pregunta', texto: '', preguntas: [{ texto: '¿Por cuánto tiempo?', opciones: ['1 mes', '3 meses', '6 meses', '1 año o más'] }] } };
+      if (plazo) plazoAn = Number(plazo);
+      return { id: 4, uso, respuesta: { tipo: 'analisis', texto: 'Lo investigo con datos de mercado.',
+        analisis: { monto: montoAn, plazo_meses: plazoAn || 6, ...(arriesgar ? { perfil: 'arriesgado' as const, perfil_cita: 'arriesgar' } : {}) } } };
+    }
     if (turno === 1) {
       return { id: 1, uso, respuesta: { tipo: 'pregunta', texto: 'Para proyectarlo bien me faltan dos datos:', preguntas: [
         { texto: '¿Entregás la moto actual?', opciones: ['Sí', 'No'] },
@@ -257,4 +276,57 @@ function simularMetasAvisos(name: string, a: any, params: URLSearchParams) {
   }
   if (name === 'rpc_push_estado') return { listo: false, activa: false };
   return { ok: true };
+}
+
+// ---- Análisis con investigación simulado (datos SINTÉTICOS, no son de Tomás) ----
+let secAn = 0, arriesgar = false, montoAn = 1_000_000, plazoAn = 0;
+let ultimoAnalisis: { id: string; conversacion: string } | null = null;
+const analisisSim = new Map<string, { t0: number; p: any }>();
+function analisisEstadoSim(id: string, params: URLSearchParams) {
+  const a = analisisSim.get(id);
+  if (!a) return null;
+  const seg = (Date.now() - a.t0) / 1000;
+  const base = { id, conversacion: a.p.conversacion, monto: a.p.monto, plazo_meses: a.p.plazo_meses, desde: '2026-11-26', perfil: a.p.perfil ?? 'moderado',
+    perfil_puntual: !!a.p.perfil, pregunta: a.p.pregunta, mensaje_id: 50, guardado: false, error: null, resultado: null };
+  if (seg < 4) return { ...base, estado: 'investigando', paso: Math.min(5, 1 + Math.floor(seg / 0.9)) };
+  if (params.get('an') === 'error') return { ...base, estado: 'error', paso: 3, error: 'No pude terminar el análisis.' };
+  return { ...base, estado: 'listo', paso: 5, resultado: resultadoSim(a.p, params) };
+}
+function resultadoSim(p: any, params: URLSearchParams) {
+  const k = p.monto / 1_000_000, perfil = p.perfil ?? 'moderado';
+  const alt = (id: string, nombre: string, riesgo: string, tasa_txt: string, g: number[], pts: number[], min: number[], extra: Partial<any> = {}) => ({
+    id, tipo: id.split('-')[0], nombre, moneda: 'ARS', riesgo, rescate: 'en 1 día hábil', rescate_dias: 1, tasa: { conservador: 0, central: 0, optimista: 0 }, tasa_txt,
+    fuente: { nombre: 'ArgentinaDatos', fecha: '2026-11-26' }, verificado: true, riesgos: ['La tasa puede bajar al renovar', 'Si la inflación sube, rinde menos que ella'],
+    ganancia: { conservador: g[0] * k, central: g[1] * k, optimista: g[2] * k }, pts_inflacion: { conservador: pts[0], central: pts[1], optimista: pts[2] },
+    minimo: { conservador: min[0], central: min[1], optimista: min[2] }, minimo_mes: '2027-02', dias_extra_bajo_piso: 0, perfora: false,
+    fuera_de_perfil: false, inmoviliza: false, meta_antes_del_rescate: false,
+    serie: ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'].map((mes, i) => ({ mes, sin: 1380000 + 40000 * i, con: 380000 + 40000 * i + (i === 6 ? 1157000 : 0) })),
+    ...extra });
+  const perforaPF = p.monto >= 2_000_000;
+  const alts = [
+    alt('plazo_fijo-0', 'Plazo fijo 30 días', 'bajo', 'TNA 30,00%', [135270, 157370, 168560], [1.4, 3.38, 4.38], perforaPF ? [-700000, -620000, -560000] : [370000, 380000, 390000],
+      { rescate: 'cada 30 días', rescate_dias: 30, inmoviliza: true, perfora: perforaPF, dias_extra_bajo_piso: perforaPF ? 12 : 0,
+        riesgos: ['La plata queda fija 30 días', 'La tasa puede bajar al renovar', 'Si la inflación sube, rinde menos que ella'] }),
+    alt('caucion-1', 'Caución a 7 días', 'bajo', 'TNA 28,50%', [132420, 152260, 166630], [1.15, 2.92, 4.2], [1440000, 1440000, 1450000], { rescate: 'cada 7 días' }),
+    alt('money_market-2', 'Money market (Balanz)', 'bajo', 'TNA 27,50%', [126340, 146050, 160330], [0.61, 2.37, 3.64], [1430000, 1440000, 1450000], { rescate: 'en el día' }),
+    alt('bono_cer-3', 'Bono CER corto', 'medio', 'CER + 4,00%', [84640, 141730, 152650], [-3.12, 1.98, 2.96], [1420000, 1440000, 1440000]),
+    alt('on_usd-4', 'ON en dólares', 'medio', 'TIR 7,00% en USD', [65830, 131070, 199600], [-4.8, 1.03, 7.15], [1410000, 1440000, 1460000],
+      { moneda: 'USD', verificado: params.get('an') === 'verif', motivo_no_verificado: params.get('an') === 'verif' ? undefined : 'precio_no_coincide', fuente: { nombre: 'ambito.com', url: 'https://www.ambito.com/' } }),
+    alt('cedears-5', 'CEDEARs diversificados', 'alto', 'Retorno esperado 12,00% en USD', [-220000, 120000, 350000], [-25, 3, 26], [1400000, 1440000, 1480000],
+      { fuera_de_perfil: perfil !== 'arriesgado', moneda: 'USD' }),
+  ];
+  const enRanking = alts.filter((a) => !a.perfora && !a.fuera_de_perfil).sort((a, b) => b.ganancia.central - a.ganancia.central);
+  return {
+    version: 1, generado: '2026-11-26T18:40:00Z', monto: p.monto, plazo_meses: p.plazo_meses, desde: '2026-11-26', hasta: '2027-05-26', dias: 181,
+    perfil, perfil_puntual: !!p.perfil, piso: 100000,
+    inflacion: { mensual: 0.019, periodo: 0.1196, fuente: 'REM BCRA' },
+    base: { conservador: { minimo: 1370000, mes: '2027-02' }, central: { minimo: 1380000, mes: '2027-02' }, optimista: { minimo: 1390000, mes: '2027-02' } },
+    alternativas: alts, ranking: enRanking.map((a) => a.id), descartadas_piso: alts.filter((a) => a.perfora).map((a) => a.id),
+    fuera_perfil: alts.filter((a) => a.fuera_de_perfil).map((a) => a.id),
+    contexto: ['El BCRA viene bajando tasas', 'El riesgo país sigue alto'],
+    supuestos: ['Inflación: 1,90% mensual (REM BCRA), 11,96% en el plazo', 'Dólar: sube 0,50% / 1,50% / 2,50% mensual según escenario',
+      'Tasas que se renuevan: conservador 15% más bajas, optimista 5% más altas'],
+    avisos: params.get('an') === 'verif' ? [] : ['data912_caido'],
+    fuentes: [{ nombre: 'BCRA', detalle: 'Tasas, inflación y dólar mayorista', fecha: '2026-11-25' }, { nombre: 'ambito.com', url: 'https://www.ambito.com/', detalle: 'Ejemplo' }],
+  };
 }

@@ -1,8 +1,9 @@
 // Asistente "¿Me lo puedo permitir?" — botón flotante en Inicio + hoja de chat (diseño A).
 // Los números de la tarjeta salen de la simulación de la base (no del texto de la IA).
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, type ConvResumen, type MsgGuardado, type RespuestaIA, type SimTarjeta } from '../api';
-import { estaOculto, fmtAbrev, fmtDDMM, fmtDia, fmtExacto, nombreMes, taparEnTexto } from '../format';
+import { api, type ConvResumen, type EstadoAnalisis, type MsgGuardado, type PedidoAnalisis, type RespuestaIA, type SimTarjeta } from '../api';
+import { estaOculto, fmtAbrev, fmtDDMM, fmtDia, fmtExacto, hoyAR, nombreMes, taparEnTexto } from '../format';
+import { MsgAnalisis, Propuesta } from './Analisis';
 import { Icon } from '../ui';
 
 type Msg =
@@ -15,13 +16,25 @@ function nuevoId(): string { return crypto.randomUUID(); }
 
 export function BotonAsistente() {
   const [abierto, setAbierto] = useState(false);
+  const [abrirConv, setAbrirConv] = useState<string | undefined>();
   const btn = useRef<HTMLButtonElement>(null);
+  // El push "Tu análisis está listo" abre #analisis: se abre la hoja en la conversación del último análisis.
+  useEffect(() => {
+    const f = async () => {
+      if (!location.hash.startsWith('#analisis')) return;
+      history.replaceState(null, '', location.pathname + location.search + '#inicio');
+      try { const u = await api.analisisUltimo(); if (u?.conversacion) { setAbrirConv(u.conversacion); setAbierto(true); } } catch { /* queda en Inicio */ }
+    };
+    f();
+    addEventListener('hashchange', f);
+    return () => removeEventListener('hashchange', f);
+  }, []);
   return (
     <>
       <button ref={btn} class="fab" aria-label="Asistente: ¿me lo puedo permitir?" data-testid="fab-asistente" onClick={() => setAbierto(true)}>
         <Icon n="chispa" size={28} />
       </button>
-      {abierto && <HojaAsistente cerrar={() => { setAbierto(false); btn.current?.focus(); }} />}
+      {abierto && <HojaAsistente abrirConv={abrirConv} cerrar={() => { setAbierto(false); setAbrirConv(undefined); btn.current?.focus(); }} />}
     </>
   );
 }
@@ -29,7 +42,7 @@ export function BotonAsistente() {
 const SUGERENCIAS = ['Cambiar la moto en cuotas', 'Un viaje', 'Invertir parte del aguinaldo'];
 
 /** inicial: texto precargado (desde un aviso o una meta). Arranca una conversación nueva para ese tema. */
-export function HojaAsistente({ cerrar, inicial }: { cerrar: () => void; inicial?: string }) {
+export function HojaAsistente({ cerrar, inicial, abrirConv }: { cerrar: () => void; inicial?: string; abrirConv?: string }) {
   const [msgs, setMsgs] = useState<Msg[]>(() => {
     if (inicial && conv.msgs.length) conv = { id: nuevoId(), msgs: [], uso: conv.uso };   // solo al abrir
     return conv.msgs;
@@ -83,6 +96,14 @@ export function HojaAsistente({ cerrar, inicial }: { cerrar: () => void; inicial
       setTimeout(() => input.current?.focus());
     } catch { /* queda en la lista; se puede reintentar */ } finally { setCargando(false); }
   };
+  useEffect(() => { if (abrirConv) retomar(abrirConv); }, [abrirConv]);
+  // Fase 19: lanza la investigación (asíncrona) y deja en el chat la tarjeta que se va actualizando
+  const lanzar = async (p: Omit<PedidoAnalisis, 'conversacion'>) => {
+    const r = await api.investigar({ ...p, conversacion: conv.id });
+    setMsgs((x) => [...x, { de: 'ia', id: null, r: { tipo: 'analisis', texto: '', analisis_id: r.id } }]);
+  };
+  const reintentar = (e: EstadoAnalisis) => lanzar({ pregunta: e.pregunta, monto: Number(e.monto), plazo_meses: e.plazo_meses,
+    desde: e.desde > hoyAR() ? e.desde : undefined, perfil: e.perfil_puntual ? e.perfil : null });
   const marcar = async (i: number, accion: 'guardar' | 'recordar') => {
     const m = msgs[i];
     if (m.de !== 'ia') return;
@@ -117,9 +138,10 @@ export function HojaAsistente({ cerrar, inicial }: { cerrar: () => void; inicial
           )}
           {msgs.map((m, i) => m.de === 'yo'
             ? <div class="burb yo">{taparEnTexto(m.texto)}</div>
-            : <MsgIA m={m} ultimo={i === msgs.length - 1} enviar={enviar} marcar={(a) => marcar(i, a)} ocupado={pensando} />)}
+            : <MsgIA m={m} ultimo={i === msgs.length - 1} enviar={enviar} marcar={(a) => marcar(i, a)} ocupado={pensando}
+                pregunta={[...msgs.slice(0, i)].reverse().find((x) => x.de === 'yo')?.texto ?? ''} lanzar={lanzar} reintentar={reintentar} />)}
           {pensando && <div class="burb ia pensando" role="status"><span class="dots" aria-hidden="true"><i /><i /><i /></span><span class="sr">Pensando…</span></div>}
-          <div class="asis-nota small"><Icon n="candado" size={16} /><span style="flex:1">Solo lee tus datos. No registra ni modifica nada.</span>
+          <div class="asis-nota small"><Icon n="candado" size={16} /><span style="flex:1">Solo lee tus datos. Decidís y operás vos.</span>
             {uso && <span class="num" data-testid="uso">{uso.consultas_hoy}/{uso.tope_diario} hoy</span>}</div>
         </div>
 
@@ -134,10 +156,16 @@ export function HojaAsistente({ cerrar, inicial }: { cerrar: () => void; inicial
   );
 }
 
-function MsgIA({ m, ultimo, enviar, marcar, ocupado }: {
+function MsgIA({ m, ultimo, enviar, marcar, ocupado, pregunta, lanzar, reintentar }: {
   m: Extract<Msg, { de: 'ia' }>; ultimo: boolean; enviar: (t: string) => void; marcar: (a: 'guardar' | 'recordar') => void; ocupado: boolean;
+  pregunta: string; lanzar: (p: Omit<PedidoAnalisis, 'conversacion'>) => Promise<void>; reintentar: (e: EstadoAnalisis) => Promise<void>;
 }) {
   const r = m.r;
+  if (r.tipo === 'analisis' && r.analisis_id) return <MsgAnalisis id={r.analisis_id} ultimo={ultimo} enviar={enviar} ocupado={ocupado} reintentar={reintentar} />;
+  if (r.tipo === 'analisis' && r.analisis) {
+    return <Propuesta p={r.analisis} hoy={hoyAR()} activo={ultimo && !ocupado}
+      lanzar={(q) => lanzar({ pregunta: pregunta || 'Análisis de inversión', ...q })} />;
+  }
   if (r.tipo === 'pregunta') return <Preguntas r={r} activo={ultimo && !ocupado} enviar={enviar} />;
   if (r.tipo === 'veredicto' && r.simulaciones?.central) {
     return (

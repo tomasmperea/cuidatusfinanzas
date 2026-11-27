@@ -199,7 +199,9 @@ export interface SimTarjeta {
 export interface SimRango { minimo_con: number; mes_minimo_con: string; dias_bajo_piso: number; cierre_con: number; quiebre: string | null;
   dias_bajo_piso_sin?: number; minimo_con_desde_compra?: number; minimo_sin_desde_compra?: number }
 export interface RespuestaIA {
-  tipo: 'pregunta' | 'veredicto' | 'respuesta' | 'error'; texto: string;
+  tipo: 'pregunta' | 'veredicto' | 'respuesta' | 'error' | 'analisis'; texto: string;
+  /** Fase 19: propuesta de análisis (antes de Investigar) o, ya lanzado, el id del análisis. */
+  analisis?: PropuestaAnalisis; analisis_id?: string;
   preguntas?: Array<{ texto: string; opciones: string[] }>;
   veredicto?: 'te_da' | 'ajustado' | 'no_te_da'; titulo?: string; chips?: string[]; recordar?: string;
   simulaciones?: { central: SimTarjeta; conservador?: SimRango; optimista?: SimRango };
@@ -244,6 +246,52 @@ async function recuperarRespuesta(conversacion: string, mensaje: string): Promis
 }
 /** Solo para `vite dev` con fixtures. */
 export function setAsistenteImpl(fn: AsistenteFn) { asistenteImpl = fn; }
+
+// ---------- Análisis con investigación (Fase 19, Edge Function "investigar", asíncrono) ----------
+// Todos los números salen del cálculo en el servidor (tasas con fuente + simulación de liquidez); la app solo los muestra.
+export type Perfil = 'conservador' | 'moderado' | 'arriesgado';
+export interface PropuestaAnalisis { monto: number; plazo_meses: number; desde?: string; perfil?: Perfil; perfil_cita?: string; objetivo?: string }
+export interface PedidoAnalisis { conversacion: string; pregunta: string; monto: number; plazo_meses: number; desde?: string; perfil?: Perfil | null }
+type Esc3 = Record<Escenario, number>;
+export interface AltAnalisis {
+  id: string; tipo: string; nombre: string; ticker?: string; moneda: 'ARS' | 'CER' | 'USD'; riesgo: 'bajo' | 'medio' | 'alto';
+  rescate: string; rescate_dias: number; tasa: Esc3; tasa_txt: string;
+  fuente: { nombre: string; fecha?: string | null; url?: string }; verificado: boolean; motivo_no_verificado?: string; riesgos: string[];
+  ganancia: Esc3; pts_inflacion: Esc3; minimo: Record<Escenario, number | null>; minimo_mes: string | null; dias_extra_bajo_piso: number;
+  perfora: boolean; fuera_de_perfil: boolean; inmoviliza: boolean; meta_antes_del_rescate: boolean;
+  serie: Array<{ mes: string; con: number; sin: number }>;
+}
+export interface ResultadoAnalisis {
+  version: number; generado: string; monto: number; plazo_meses: number; desde: string; hasta: string; dias: number;
+  perfil: Perfil; perfil_puntual: boolean; piso: number;
+  inflacion: { mensual: number; periodo: number; fuente: string };
+  base: Record<Escenario, { minimo: number; mes: string | null } | null>;
+  alternativas: AltAnalisis[]; ranking: string[]; descartadas_piso: string[]; fuera_perfil: string[];
+  contexto: string[]; supuestos: string[]; avisos: string[];
+  fuentes: Array<{ nombre: string; detalle?: string; fecha?: string | null; url?: string }>;
+}
+export interface EstadoAnalisis {
+  id: string; conversacion: string; estado: 'pendiente' | 'investigando' | 'listo' | 'error'; paso: number;
+  monto: number; plazo_meses: number; desde: string; perfil: Perfil; perfil_puntual: boolean; pregunta: string;
+  mensaje_id: number | null; guardado: boolean; error: string | null; resultado: ResultadoAnalisis | null;
+}
+type InvestigarFn = (p: PedidoAnalisis) => Promise<{ id: string; perfil: Perfil; perfil_puntual: boolean }>;
+let investigarImpl: InvestigarFn = async (p) => {
+  await exigirAal2();
+  // El análisis sigue en el servidor con esta sesión hasta 3 min: se renueva antes para que no venza en el medio.
+  await supabase.auth.refreshSession().catch(() => { /* sigue con la actual */ });
+  const { data, error } = await supabase.functions.invoke('investigar', { body: p });
+  if (error) {
+    let msg = 'No pude empezar el análisis. Probá de nuevo en un rato.';
+    const ctx = (error as { context?: Response }).context;
+    const status = ctx instanceof Response ? ctx.status : 0;
+    try { const j = status ? await ctx!.json() : null; if (j?.mensaje) msg = j.mensaje; if (status === 401 || status === 403) avisar(); } catch { /* sin cuerpo */ }
+    throw new Error(msg);
+  }
+  return data;
+};
+/** Solo para `vite dev` con fixtures. */
+export function setInvestigarImpl(fn: InvestigarFn) { investigarImpl = fn; }
 
 // ---------- Metas de ahorro (cada meta = % de la reserva: Fondos + dólares) ----------
 export type EstadoMeta = 'cumplida' | 'vencida' | 'atrasada' | 'en_riesgo' | 'en_camino';
@@ -298,6 +346,9 @@ export const api = {
   tarjetasHoy: () => rpcImpl('rpc_tarjetas_hoy', {}) as Promise<TarjetasHoy>,
   alertaMarcar: (id: number, estado: EstadoAlerta | 'no_reconocida') => rpcImpl('rpc_alerta_marcar', { p_id: id, p_estado: estado }) as Promise<{ ok: boolean; nuevas: number }>,
   asistente: (conversacion: string, mensaje: string) => asistenteImpl(conversacion, mensaje),
+  investigar: (p: PedidoAnalisis) => investigarImpl(p),
+  analisisEstado: (id: string) => rpcImpl('rpc_analisis_estado', { p_id: id }) as Promise<EstadoAnalisis | null>,
+  analisisUltimo: () => rpcImpl('rpc_analisis_ultimo', {}) as Promise<{ id: string; conversacion: string; estado: string } | null>,
   iaConversaciones: () => rpcImpl('rpc_ia_conversaciones', { p_limite: 30 }) as Promise<ConvResumen[]>,
   iaConversacion: (id: string) => rpcImpl('rpc_ia_conversacion', { p_conversacion: id }) as Promise<MsgGuardado[]>,
   iaMarcar: (accion: 'guardar' | 'recordar' | 'olvidar', id: number | null, texto: string | null = null) =>
