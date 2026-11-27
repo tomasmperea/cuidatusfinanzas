@@ -198,7 +198,8 @@ function tarjetasHoySim() {
     t(5, 'MasterCard Banco A (de otra persona)', 'Banco A', '2026-11-17', '2026-12-10', '2027-01-08', true, '2026-12-01'),
     t(4, 'Visa Banco A (extensión)', 'Banco A', HOY, '2026-12-10', '2027-01-08', true, '2026-11-24'),
     t(2, 'AMEX Banco B', 'Banco B', '2026-11-26', '2026-12-09', '2027-01-11'),
-    t(1, 'Visa Banco B', 'Banco B', '2026-11-26', '2026-12-04', '2027-01-08'),
+    // cierre estimado por el motor (el banco todavía no lo informó)
+    { ...t(1, 'Visa Banco B', 'Banco B', '2026-11-26', '2026-12-04', '2027-01-08'), cierre_estado: 'estimado' },
   ] };
 }
 const dias = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000;

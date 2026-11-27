@@ -48,6 +48,7 @@ for (const scheme of ['dark', 'light']) {
   const head = await p.textContent('[data-testid="tarjetas-hoy-toggle"]');
   ok(/Visa Banco A\s*30\s*días/.test(head), `en el empate no va primero la que cierra antes: ${head}`);
   ok(!/\(/.test(head), 'el nombre corto conserva el paréntesis');
+  ok(!/~/.test(head), 'la mejor tiene cierre informado y aparece como estimada');
   ok(!(await p.$('[data-testid="tarjetas-hoy-lista"]')), 'arranca desplegada');
   await foto('v2-caja');
   await p.click('[data-testid="tarjetas-hoy-toggle"]');
@@ -56,7 +57,8 @@ for (const scheme of ['dark', 'light']) {
   const txt = await lista.allTextContents();
   ok(/^Visa Banco A\s*30 días\s*Cierra hoy · pagás 10\/12$/.test(txt[0].trim()), `fila 1: ${txt[0]}`);
   ok(/^Master Banco A\s*30 días\s*Cierra 17\/11 · pagás 10\/12$/.test(txt[1].trim()), `fila 2: ${txt[1]}`);
-  ok(/^Visa Banco B\s*24 días\s*Cierra 26\/11 · pagás 04\/12$/.test(txt[3].trim()), `fila 4: ${txt[3]}`);
+  ok(/^Visa Banco B\s*~24 días\s*Estimado: cierra 26\/11 · pagás 04\/12$/.test(txt[3].trim()), `fila 4 (estimada): ${txt[3]}`);
+  ok(!/~|Estimado/.test(txt[0] + txt[1] + txt[2]), 'una tarjeta con cierre informado aparece como estimada');
   ok(await p.evaluate(() => [...document.querySelectorAll('[data-testid="tarjetas-hoy"] .ell')].every((e) => e.scrollWidth <= e.clientWidth + 1)), 'hay nombres cortados');
   await foto('v3-caja-abierta');
   await sinDesborde(p, 'caja');

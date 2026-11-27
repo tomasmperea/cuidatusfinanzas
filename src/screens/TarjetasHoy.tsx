@@ -8,11 +8,15 @@ import { Icon, useAsync } from '../ui';
 /** Nombre corto: sin la aclaración entre paréntesis y "Master" en vez de "MasterCard". */
 export const nombreCorto = (n: string) => n.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\bMastercard\b/i, 'Master').replace(/\s+/g, ' ').trim();
 
+/** Cierre estimado por el motor (el banco todavía no lo informó): cierre y pago se muestran como estimados. */
+export const esEstimada = (t: TarjetaHoy) => !t.cierre || t.cierre_estado === 'estimado';
+
 function cierre(t: TarjetaHoy, hoy: string) {
   if (!t.cierre) return 'Cierre sin confirmar';
-  if (t.cierre === hoy) return 'Cierra hoy';
-  if (t.cierre === sumarDias(hoy, 1)) return 'Cierra mañana';
-  return `Cierra ${fmtDDMM(t.cierre)}`;
+  const pre = esEstimada(t) ? 'Estimado: cierra' : 'Cierra';
+  if (t.cierre === hoy) return `${pre} hoy`;
+  if (t.cierre === sumarDias(hoy, 1)) return `${pre} mañana`;
+  return `${pre} ${fmtDDMM(t.cierre)}`;
 }
 
 export function TarjetasHoy() {
@@ -30,14 +34,14 @@ export function TarjetasHoy() {
           <span class="small">¿Qué tarjeta uso hoy?</span>
           <b class="ell th-mejor">{nombreCorto(mejor.nombre)}</b>
         </span>
-        <span class="th-dias num" aria-label={`${mejor.dias} días para pagar`}><b>{mejor.dias}</b><span class="small">días</span></span>
+        <span class="th-dias num" aria-label={`${esEstimada(mejor) ? 'Unos ' : ''}${mejor.dias} días para pagar${esEstimada(mejor) ? ' (estimado)' : ''}`}><b>{esEstimada(mejor) ? '~' : ''}{mejor.dias}</b><span class="small">días</span></span>
         <span class={`th-chev${abierta ? ' abierta' : ''}`} aria-hidden="true"><Icon n="chev" size={18} /></span>
       </button>
       {abierta && (
         <ul class="rows" data-testid="tarjetas-hoy-lista">
           {lista.map((t) => (
             <li class="th-fila">
-              <div class="th-l1"><b class="ell">{nombreCorto(t.nombre)}</b><span class="num"><b>{t.dias}</b> días</span></div>
+              <div class="th-l1"><b class="ell">{nombreCorto(t.nombre)}</b><span class="num"><b>{esEstimada(t) ? '~' : ''}{t.dias}</b> días</span></div>
               <div class="small num">
                 <span class={t.cierre === d.hoy ? 'warn' : ''}>{cierre(t, d.hoy)}</span> · pagás {fmtDDMM(t.paga)}
               </div>
