@@ -152,19 +152,37 @@ export function origenTexto(o?: string): string {
   return o ? ORIGEN[o] || o : '';
 }
 
+/** El monto es una estimación (no viene de un resumen, de un pago real ni de un fijo sin ajuste). */
+export function montoEstimado(c: { origen?: string; base?: string }): boolean {
+  if (!c.origen || c.origen === 'resumen_confirmado' || c.origen === 'expenless') return false;
+  if (c.origen === 'fijo_estimado') return c.base ? c.base.includes('icl') : true;   // sin base (calendario): proyectado
+  return true;
+}
+/** Texto corto del monto para el detalle. */
+function montoTexto(c: Compromiso): string {
+  if (esPagado(c)) return 'pagado';
+  if (c.origen === 'resumen_confirmado') return 'del resumen';
+  if (c.origen === 'expenless') return 'real';
+  if (c.origen === 'fijo_estimado') return c.base?.includes('icl') ? 'estimado (ajuste ICL)' : 'fijo';
+  if (c.tipo === 'tc') return 'estimado (falta el resumen)';
+  return 'estimado';
+}
+/** La fecha de pago es estimada: el banco todavía no informó el cierre de ese ciclo. */
+const fechaEstimada = (c: Compromiso) => c.tipo === 'tc' && c.estado_ciclo === 'estimado';
+
 /** Texto completo para lectores de pantalla. */
 export function ariaCompromiso(c: Compromiso): string {
   const tj = c.detalle?.tarjetas as Array<{ tarjeta: string; monto_ars: number }> | undefined;
   return [
     `${nombreCompromiso(c)}, ${fmtDia(c.fecha)}: ${fmtExacto(c.monto_ars)}`,
     c.monto_usd > 0 ? `más ${fmtUSD(c.monto_usd)} de la reserva` : '',
-    esPagado(c) ? 'pagado' : origenTexto(c.origen),
+    `monto ${montoTexto(c)}`, fechaEstimada(c) ? 'fecha estimada' : '',
     tj?.length ? tj.map((t) => `${t.tarjeta} ${fmtExacto(t.monto_ars)}`).join(', ') : '',
   ].filter(Boolean).join('. ');
 }
 
 export function detalleCompromiso(c: Compromiso): Array<[string, string]> {
-  const x: Array<[string, string]> = [['Fecha de pago', fmtDia(c.fecha)], ['Origen', esPagado(c) ? 'pagado' : origenTexto(c.origen)]];
+  const x: Array<[string, string]> = [['Fecha de pago', fmtDia(c.fecha) + (fechaEstimada(c) ? ' (estimada)' : '')], ['Monto', montoTexto(c)]];
   if (c.vto_banco && c.vto_banco !== c.fecha) x.push(['Vencimiento del banco', fmtDia(c.vto_banco)]);
   const tj = c.detalle?.tarjetas as Array<{ tarjeta: string; monto_ars: number }> | undefined;
   tj?.forEach((t) => x.push([t.tarjeta, fmtExacto(t.monto_ars)]));
@@ -199,7 +217,7 @@ export function FilaCompromiso({ c, sinNombre }: { c: Compromiso; sinNombre?: bo
       {sinNombre && <span style="flex:1" />}
       {esPagado(c) && <span class="good small" aria-hidden="true" style="display:flex;align-items:center;gap:4px"><Icon n="check" size={16} />{(c as any).etiqueta_estado ?? 'Pagado'}</span>}
       {!esPagado(c) && <span style="display:flex;flex-direction:column;align-items:flex-end">
-        <Monto n={c.monto_ars} titulo={`${nombre} · ${fmtDia(c.fecha)}`} cls="monto"
+        <Monto n={c.monto_ars} titulo={`${nombre} · ${fmtDia(c.fecha)}`} cls="monto" aprox={montoEstimado(c)}
           usd={c.monto_usd > 0 ? `+ ${fmtUSD(c.monto_usd)} de la reserva` : undefined} extra={detalleCompromiso(c)} />
         {c.monto_usd > 0 && <span class="small num" style="margin-top:-12px" aria-hidden="true">+ {fmtUSD(c.monto_usd)}</span>}
       </span>}

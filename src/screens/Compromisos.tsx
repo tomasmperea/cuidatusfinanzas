@@ -1,7 +1,7 @@
 import { api, type Compromiso } from '../api';
 import { fmtAbrev, fmtDia, fmtUSD, sumarDias } from '../format';
 import { Icon, Load, Monto, useAsync } from '../ui';
-import { FilaCompromiso, esPagado, nombreCompromiso } from './Inicio';
+import { FilaCompromiso, esPagado, montoEstimado, nombreCompromiso } from './Inicio';
 
 const hoyAR = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
@@ -23,7 +23,7 @@ export function Compromisos() {
                   <h2 style="display:flex;align-items:center;gap:8px">
                     <Icon n={items[0].tipo === 'fijo' ? 'casa' : 'card'} size={18} />{nombre}
                   </h2>
-                  <span class="tot"><Monto n={tot} titulo={`${nombre} · pendiente en 90 días`} cls="num"
+                  <span class="tot"><Monto n={tot} titulo={`${nombre} · pendiente en 90 días`} cls="num" aprox={pend.some(montoEstimado)}
                     usd={usd > 0 ? `+ ${fmtUSD(usd)} de la reserva` : undefined} /></span>
                 </div>
                 <ul class="rows">{items.map((x) => <FilaCompromiso c={x} sinNombre />)}</ul>
@@ -47,13 +47,13 @@ function Resumen30({ c }: { c: Compromiso[] }) {
     <section class="hero-card durazno" aria-label="A pagar en los próximos 30 días" data-testid="comp-30">
       <div class="eyebrow">A pagar en los próximos 30 días</div>
       <div class="hero-num">
-        <Monto n={tot} titulo="A pagar en 30 días" cls="num" usd={usd > 0 ? `+ ${fmtUSD(usd)} de la reserva` : undefined}
+        <Monto n={tot} titulo="A pagar en 30 días" cls="num" aprox={pend.some(montoEstimado)} usd={usd > 0 ? `+ ${fmtUSD(usd)} de la reserva` : undefined}
           extra={[['Pagos', String(pend.length)]]} />
       </div>
       <div class="chips">
         <span>{pend.length} {pend.length === 1 ? 'pago' : 'pagos'}</span>
         {usd > 0 && <span class="num">+ {fmtUSD(usd)}</span>}
-        {prox && <span class="num">Próximo: {nombreCompromiso(prox)} · {fmtDia(prox.fecha)} · {fmtAbrev(prox.monto_ars)}</span>}
+        {prox && <span class="num">Próximo: {nombreCompromiso(prox)} · {fmtDia(prox.fecha)} · {montoEstimado(prox) ? '~' : ''}{fmtAbrev(prox.monto_ars)}</span>}
       </div>
     </section>
   );

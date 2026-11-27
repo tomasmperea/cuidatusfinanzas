@@ -148,15 +148,17 @@ export function SheetHost({ children }: { children: ComponentChildren }) {
 }
 
 /** Monto abreviado tocable: abre el detalle con el exacto. */
-export function Monto({ n, titulo, extra, nota, cls = '', signoMas, children, usd }: {
+export function Monto({ n, titulo, extra, nota, cls = '', signoMas, children, usd, aprox }: {
   n: number; titulo: string; extra?: Detalle['extra']; nota?: string; cls?: string; signoMas?: boolean; children?: ComponentChildren; usd?: string;
+  /** Monto estimado: se muestra con "~" adelante. */
+  aprox?: boolean;
 }) {
   const abrir = useDetalle();
   return (
     <button class={`num ${cls}`} style="min-height:48px;min-width:48px;display:inline-flex;align-items:center;white-space:nowrap"
-      aria-label={`${titulo}: ${fmtExacto(n)}. Ver detalle`} data-testid="monto"
+      aria-label={`${titulo}: ${aprox ? 'estimado, ' : ''}${fmtExacto(n)}. Ver detalle`} data-testid="monto"
       onClick={() => abrir({ titulo, monto: n, extra, nota, usd })}>
-      {fmtAbrev(n, { signoMas })}{children}
+      {aprox ? '~' : ''}{fmtAbrev(n, { signoMas })}{children}
     </button>
   );
 }

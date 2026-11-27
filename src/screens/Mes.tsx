@@ -3,7 +3,7 @@ import { api, type CalDia, type Calendario, type Escenario, type IngresosEgresos
 import { fmtAbrev, fmtCompacto, fmtDDMM, fmtDia, fmtDiaCap, fmtExacto, fmtMes, fmtPct, nombreMes } from '../format';
 import { Icon, Load, Monto, useAsync } from '../ui';
 import { SelectorEscenario } from './comunes';
-import { origenTexto } from './Inicio';
+import { montoEstimado, origenTexto } from './Inicio';
 
 export function Mes({ esc, setEsc, diaInicial }: { esc: Escenario; setEsc: (e: Escenario) => void; diaInicial?: string }) {
   const cal = useAsync(() => api.calendario(esc), [esc]);
@@ -74,7 +74,7 @@ function DiaSeleccionado({ d, piso }: { d: CalDia; piso: number }) {
               <li class="fila1">
                 <span class="sr">{`${e.signo > 0 ? 'Ingreso' : 'Egreso'}: ${nombre}, ${fmtExacto(e.signo * e.monto)}${e.monto_usd ? ` más USD ${e.monto_usd} de la reserva` : ''}. ${origenTexto(e.origen)}.`}</span>
                 <span class="ell" style="font-weight:500" aria-hidden="true">{nombre}</span>
-                <span class={`num ${e.signo > 0 ? 'good' : ''}`} style="font-weight:650" aria-hidden="true">{fmtAbrev(e.signo * e.monto, { signoMas: true })}</span>
+                <span class={`num ${e.signo > 0 ? 'good' : ''}`} style="font-weight:650" aria-hidden="true">{d.tipo === 'proyectado' && montoEstimado(e) ? '~' : ''}{fmtAbrev(e.signo * e.monto, { signoMas: true })}</span>
               </li>
             );
           })}
