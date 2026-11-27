@@ -192,9 +192,10 @@ function Resultado({ r, por, abrir }: { r: ResultadoAnalisis; por: Map<string, A
         <ul class="an-lista">
           {lista.slice(1, 4).map((a) => (
             <li><button class="an-fila" onClick={() => abrir(a.id)}>
-              <span class="ell" style="flex:1;min-width:0;text-align:left">{a.nombre}</span>
-              {!a.verificado && <span class="v-tag v-aj an-nv">No verificado</span>}
-              <span class={`an-riesgo r-${a.riesgo}`}>{RIESGO[a.riesgo]}</span>
+              <span class="an-fila-txt">
+                <span class="an-nom">{a.nombre}</span>
+                <span class="an-tags"><span class={`an-riesgo r-${a.riesgo}`}>{RIESGO[a.riesgo]}</span>{!a.verificado && <span class="v-tag v-aj an-nv">No verificado</span>}</span>
+              </span>
               <span class="num an-g">{fmtAbrev(a.ganancia.central, { signoMas: true })}</span>
             </button></li>
           ))}
@@ -246,7 +247,7 @@ function Comparacion({ r, por, cerrar, abrir }: { r: ResultadoAnalisis; por: Map
       <ul class="an-cards">
         {orden.map((a) => (
           <li><button class={`an-alt ${a.perfora ? 'perfora' : ''}`} onClick={() => abrir(a.id)} data-testid="an-alt">
-            <span class="an-alt-top"><strong class="ell">{a.nombre}</strong><span class="num an-g">{fmtAbrev(a.ganancia[esc], { signoMas: true })}</span></span>
+            <span class="an-alt-top"><strong class="an-nom">{a.nombre}</strong><span class="num an-g">{fmtAbrev(a.ganancia[esc], { signoMas: true })}</span></span>
             <span class="an-alt-fila small"><span>{a.tasa_txt}</span><span class="num">{ptsTxt(a.pts_inflacion[esc])} vs inflación</span></span>
             <span class="an-alt-fila small">
               <span class={`an-riesgo r-${a.riesgo}`}>Riesgo {RIESGO[a.riesgo].toLowerCase()}</span>
@@ -264,7 +265,7 @@ function Comparacion({ r, por, cerrar, abrir }: { r: ResultadoAnalisis; por: Map
           <h3 id="an-fuera">Fuera de tu perfil</h3>
           {fuera.map((a) => (
             <div class="an-alt fuera">
-              <span class="an-alt-top"><strong class="ell">{a.nombre}</strong><span class="num an-g">{fmtAbrev(a.ganancia[esc], { signoMas: true })}</span></span>
+              <span class="an-alt-top"><strong class="an-nom">{a.nombre}</strong><span class="num an-g">{fmtAbrev(a.ganancia[esc], { signoMas: true })}</span></span>
               <span class="small">Riesgo {RIESGO[a.riesgo].toLowerCase()}. Pedí “quiero arriesgar” para incluirlo.</span>
             </div>
           ))}
