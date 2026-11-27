@@ -305,7 +305,7 @@ function resultadoSim(p: any, params: URLSearchParams) {
   const perforaPF = p.monto >= 2_000_000;
   const alts = [
     alt('plazo_fijo-0', 'Plazo fijo 30 días', 'bajo', 'TNA 30,00%', [135270, 157370, 168560], [1.4, 3.38, 4.38], perforaPF ? [-700000, -620000, -560000] : [370000, 380000, 390000],
-      { rescate: 'cada 30 días', rescate_dias: 30, inmoviliza: true, perfora: perforaPF, dias_extra_bajo_piso: perforaPF ? 12 : 0,
+      { rescate: 'cada 30 días', rescate_dias: 30, inmoviliza: true, fija_hasta: '2026-12-26', perfora: perforaPF, dias_extra_bajo_piso: perforaPF ? 12 : 0,
         riesgos: ['La plata queda fija 30 días', 'La tasa puede bajar al renovar', 'Si la inflación sube, rinde menos que ella'] }),
     alt('caucion-1', 'Caución a 7 días', 'bajo', 'TNA 28,50%', [132420, 152260, 166630], [1.15, 2.92, 4.2], [1440000, 1440000, 1450000], { rescate: 'cada 7 días' }),
     alt('money_market-2', 'Money market (Balanz)', 'bajo', 'TNA 27,50%', [126340, 146050, 160330], [0.61, 2.37, 3.64], [1430000, 1440000, 1450000], { rescate: 'en el día' }),

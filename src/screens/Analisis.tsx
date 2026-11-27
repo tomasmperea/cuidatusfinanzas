@@ -254,9 +254,10 @@ function Comparacion({ r, por, cerrar, abrir }: { r: ResultadoAnalisis; por: Map
               <span>Rescate: {a.rescate}</span>
               {!a.verificado && <span class="v-tag v-aj an-nv">No verificado</span>}
             </span>
-            {a.minimo[esc] != null && <span class="an-alt-fila small"><span>{a.inmoviliza ? `Te deja ${fmtAbrev(a.minimo[esc])} disponibles en ${mesTxt(a.minimo_mes)}` : `Mínimo en ${plazoTxt(r.plazo_meses)}: ${fmtAbrev(a.minimo[esc])}`}</span></span>}
+            {a.minimo[esc] != null && <span class="an-alt-fila small"><span>Tu liquidez más baja: {fmtAbrev(a.minimo[esc])}{a.minimo_mes ? ` (${mesTxt(a.minimo_mes)})` : ''}</span></span>}
+            {a.fija_hasta && <span class="an-alt-fila small"><span>Queda fija hasta el {fmtDDMM(a.fija_hasta)}</span></span>}
             {a.perfora && <span class="an-alt-fila small an-err">Perfora el piso: fuera del ranking</span>}
-            {a.meta_antes_del_rescate && <span class="an-alt-fila small">Tenés una meta con fecha antes del rescate</span>}
+            {a.meta_antes_del_rescate && <span class="an-alt-fila small">Una de tus metas vence mientras la plata está fija</span>}
           </button></li>
         ))}
       </ul>
@@ -298,11 +299,12 @@ function Detalle({ r, a, cerrar }: { r: ResultadoAnalisis; a: AltAnalisis; cerra
       <section class="an-sec"><h3>Tu liquidez</h3>
         {a.inmoviliza && a.serie.length > 1 && <GraficoLiquidez serie={a.serie} piso={r.piso} />}
         <dl class="asis-datos num">
-          <dt>Mínimo disponible</dt><dd>{fmtAbrev(a.minimo.central)}{a.minimo_mes ? ` · ${mesTxt(a.minimo_mes)}` : ''}</dd>
+          <dt>Tu liquidez más baja</dt><dd>{fmtAbrev(a.minimo.central)}{a.minimo_mes ? ` · ${mesTxt(a.minimo_mes)}` : ''}</dd>
           <dt>Sin invertir</dt><dd>{fmtAbrev(base)}</dd>
           <dt>Días extra bajo el piso</dt><dd>{a.dias_extra_bajo_piso > 0 ? `+${a.dias_extra_bajo_piso}` : 'Ninguno'}</dd>
         </dl>
-        {!a.inmoviliza && <p class="small" style="margin:0">Se rescata {a.rescate}: si hace falta para un pago, sale de acá.</p>}
+        {a.fija_hasta ? <p class="small" style="margin:0">Queda fija hasta el {fmtDDMM(a.fija_hasta)}; después podés no renovar.</p>
+          : <p class="small" style="margin:0">Se rescata {a.rescate}: si hace falta para un pago, sale de acá.</p>}
       </section>
       {a.riesgos.length > 0 && <section class="an-sec"><h3>Riesgos</h3><ul class="an-ul">{a.riesgos.map((x) => <li>{x}</li>)}</ul></section>}
       <section class="an-sec"><h3>Datos</h3>

@@ -258,7 +258,7 @@ export interface AltAnalisis {
   rescate: string; rescate_dias: number; tasa: Esc3; tasa_txt: string;
   fuente: { nombre: string; fecha?: string | null; url?: string }; verificado: boolean; motivo_no_verificado?: string; riesgos: string[];
   ganancia: Esc3; pts_inflacion: Esc3; minimo: Record<Escenario, number | null>; minimo_mes: string | null; dias_extra_bajo_piso: number;
-  perfora: boolean; fuera_de_perfil: boolean; inmoviliza: boolean; meta_antes_del_rescate: boolean;
+  perfora: boolean; fuera_de_perfil: boolean; inmoviliza: boolean; meta_antes_del_rescate: boolean; fija_hasta?: string | null;
   serie: Array<{ mes: string; con: number; sin: number }>;
 }
 export interface ResultadoAnalisis {

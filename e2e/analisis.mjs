@@ -58,7 +58,7 @@ for (const [scheme, width] of [['dark', 390], ['light', 390], ['dark', 360]]) {
   await p.waitForSelector('[data-testid="an-comparacion"]');
   const comp1 = await texto(p, '[data-testid="an-comparacion"]');
   ok(comp1.includes('ordenado por escenario central') && comp1.includes('Fuera de tu perfil') && comp1.includes('CEDEARs') && comp1.includes('Supuestos') && comp1.includes('Fuentes'), 'comparación incompleta');
-  ok(comp1.includes('Te deja $380,00 k disponibles en febrero'), 'falta el mínimo del plazo fijo');
+  ok(comp1.includes('Tu liquidez más baja: $380,00 k (febrero)') && comp1.includes('Queda fija hasta el 26/12'), 'falta la liquidez más baja o el vencimiento del plazo fijo');
   await p.click('[data-testid="an-esc-conservador"]');
   ok((await texto(p, '[data-testid="an-comparacion"]')).includes('+$135,27 k'), 'no cambia al escenario conservador');
   await p.focus('[data-testid="an-esc-optimista"]'); await p.keyboard.press('Enter');
