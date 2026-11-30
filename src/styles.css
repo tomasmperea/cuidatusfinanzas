@@ -217,6 +217,8 @@ li.mv .amt { font-weight: 800; font-size: 15.5px; letter-spacing: -0.02em; text-
 .act { width: 40px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none; margin-left: -6px; }
 .act-vacio { width: 74px; flex: none; }
 .fab { position: fixed; right: max(20px, calc(50vw - 240px)); bottom: 96px; width: 60px; height: 60px; border-radius: 22px; background: var(--hero); color: var(--hero-ink); display: flex; align-items: center; justify-content: center; box-shadow: var(--sombra); z-index: 11; }
+.aj-imp { display: flex; flex-direction: column; align-items: flex-end; flex: none; line-height: 1.2; }
+.aj-imp .small { font-size: 11.5px; color: var(--muted); }
 .fab.movible { touch-action: none; user-select: none; -webkit-user-select: none; transition: box-shadow .15s, transform .15s; }
 .fab.movible.arrastrando { transform: scale(1.08); box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
 .toast { position: fixed; left: 16px; right: 92px; bottom: 96px; max-width: 420px; min-height: 52px; border-radius: 14px; background: var(--fg); color: var(--bg); display: flex; align-items: center; gap: 8px; padding: 0 6px 0 16px; z-index: 30; }

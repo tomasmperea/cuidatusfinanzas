@@ -42,10 +42,11 @@ type Ajuste = NonNullable<Ajustes['ajustes']>[number];
 /** Impacto que se muestra: el mismo que usó el motor para ordenar.
  *  Riesgo de perforar el piso → mejora del mínimo; tendencia a la baja → mejora del saldo a 30 días.
  *  Sin impacto (< $1) la fila no se muestra; sin filas, no hay tarjeta. */
-export function impactoAjuste(a: Ajuste, riesgo: boolean): { valor: number; que: string } | null {
+type Impacto = { valor: number; que: string; nota?: string };
+export function impactoAjuste(a: Ajuste, riesgo: boolean): Impacto | null {
   const v = riesgo ? a.impacto?.delta_minimo : a.impacto?.delta_saldo_30d;
   if (v == null || !(v >= 1)) return null;
-  return { valor: v, que: riesgo ? 'Mejora el mínimo en' : 'Mejora el saldo a 30 días en' };
+  return riesgo ? { valor: v, que: 'Mejora el mínimo en' } : { valor: v, que: 'Mejora el saldo a 30 días en', nota: 'a 30 días' };
 }
 
 function AjustesCard({ d }: { d: Ajustes }) {
@@ -62,7 +63,7 @@ function AjustesCard({ d }: { d: Ajustes }) {
   );
 }
 
-function FilaAjuste({ a, imp }: { a: Ajuste; imp: { valor: number; que: string } }) {
+function FilaAjuste({ a, imp }: { a: Ajuste; imp: Impacto }) {
   const titulo = taparEnTexto(normalizarTexto(a.titulo));
   // con el ojito activo no se lee el texto de la IA (trae montos)
   const label = `${titulo}.${estaOculto() ? '' : ' ' + normalizarTexto(a.texto)} ${imp.que} ${fmtExacto(imp.valor)}.`;
@@ -70,7 +71,10 @@ function FilaAjuste({ a, imp }: { a: Ajuste; imp: { valor: number; que: string }
     <li class="fila1">
       <span class="sr">{label}</span>
       <span class="dos-lineas" aria-hidden="true">{titulo}</span>
-      <span class="num good" style="font-weight:650" aria-hidden="true">{fmtAbrev(imp.valor, { signoMas: true })}</span>
+      <span class="aj-imp" aria-hidden="true">
+        <span class="num good" style="font-weight:650">{fmtAbrev(imp.valor, { signoMas: true })}</span>
+        {imp.nota && <span class="small">{imp.nota}</span>}
+      </span>
     </li>
   );
 }
