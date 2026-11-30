@@ -139,9 +139,9 @@ export interface Snapshot {
 }
 export interface Ajustes {
   estado: 'ok' | 'sin_disparo' | 'desactualizado' | 'sin_corrida' | string; fecha_corrida?: string;
-  disparo?: { activo: boolean; motivo: string };
+  disparo?: { activo: boolean; motivo: string; riesgo?: boolean; tendencia_baja?: boolean };
   base?: { minimo: number; fecha_minimo: string; dias_bajo_piso: number; piso: number };
-  ajustes?: Array<{ id: number; rank: number; titulo: string; texto: string; impacto?: { delta_minimo?: number; minimo_nuevo: number; dias_bajo_piso_nuevo: number } }>;
+  ajustes?: Array<{ id: number; rank: number; titulo: string; texto: string; impacto?: { delta_minimo?: number; minimo_nuevo: number; dias_bajo_piso_nuevo: number; delta_saldo_30d?: number } }>;
 }
 export interface Dashboard {
   compromisos_90d: { total_ars: number; total_usd: number; por_origen: Record<string, number> };

@@ -18,6 +18,14 @@ export function BotonAsistente() {
   const [abierto, setAbierto] = useState(false);
   const [abrirConv, setAbrirConv] = useState<string | undefined>();
   const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<Pos | null>(leerPos);
+  const arrastre = useArrastre(btn, setPos);
+  // Si cambia el tamaño de la pantalla (girar el teléfono), el botón vuelve a quedar adentro.
+  useEffect(() => {
+    const f = () => setPos((p) => (p ? limitar(p) : p));
+    addEventListener('resize', f);
+    return () => removeEventListener('resize', f);
+  }, []);
   // El push "Tu análisis está listo" abre #analisis: se abre la hoja en la conversación del último análisis.
   useEffect(() => {
     const f = async () => {
@@ -31,12 +39,62 @@ export function BotonAsistente() {
   }, []);
   return (
     <>
-      <button ref={btn} class="fab" aria-label="Asistente: ¿me lo puedo permitir?" data-testid="fab-asistente" onClick={() => setAbierto(true)}>
+      <button ref={btn} class="fab movible" aria-label="Asistente: ¿me lo puedo permitir?" data-testid="fab-asistente"
+        style={pos ? `left:${pos.x}px;top:${pos.y}px;right:auto;bottom:auto` : undefined}
+        onPointerDown={arrastre.down as any} onPointerMove={arrastre.move as any} onPointerUp={arrastre.up as any} onPointerCancel={arrastre.up as any}
+        onClick={(e) => { if (arrastre.movio()) { e.preventDefault(); return; } setAbierto(true); }}>
         <Icon n="chispa" size={28} />
       </button>
       {abierto && <HojaAsistente abrirConv={abrirConv} cerrar={() => { setAbierto(false); setAbrirConv(undefined); btn.current?.focus(); }} />}
     </>
   );
+}
+
+// ── Botón movible: se arrastra con el dedo y queda donde lo soltás (se guarda en el teléfono). ──
+type Pos = { x: number; y: number };
+const FAB = 60, MARGEN = 8, ARRIBA = 72, NAV = 88, UMBRAL = 8;
+const CLAVE_POS = 'ctf-fab-pos';
+function limitar(p: Pos): Pos {
+  return {
+    x: Math.min(Math.max(MARGEN, p.x), innerWidth - FAB - MARGEN),
+    y: Math.min(Math.max(ARRIBA, p.y), innerHeight - FAB - NAV),
+  };
+}
+function leerPos(): Pos | null {
+  try { const p = JSON.parse(localStorage.getItem(CLAVE_POS) || 'null'); return p && typeof p.x === 'number' && typeof p.y === 'number' ? limitar(p) : null; }
+  catch { return null; }
+}
+function useArrastre(btn: { current: HTMLButtonElement | null }, setPos: (p: Pos) => void) {
+  const st = useRef<{ id: number; dx: number; dy: number; x0: number; y0: number; movio: boolean; ultimo?: Pos } | null>(null);
+  const movioRef = useRef(false);
+  return {
+    down(e: PointerEvent) {
+      const r = btn.current!.getBoundingClientRect();
+      st.current = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, movio: false };
+      movioRef.current = false;
+    },
+    move(e: PointerEvent) {
+      const s = st.current;
+      if (!s || s.id !== e.pointerId) return;
+      if (!s.movio && Math.hypot(e.clientX - s.x0, e.clientY - s.y0) < UMBRAL) return;
+      if (!s.movio) { s.movio = true; btn.current?.setPointerCapture(e.pointerId); btn.current?.classList.add('arrastrando'); }
+      e.preventDefault();
+      s.ultimo = limitar({ x: e.clientX - s.dx, y: e.clientY - s.dy });
+      setPos(s.ultimo);
+    },
+    up(e: PointerEvent) {
+      const s = st.current;
+      if (!s || s.id !== e.pointerId) return;
+      st.current = null;
+      btn.current?.classList.remove('arrastrando');
+      if (s.movio) {
+        movioRef.current = true;
+        if (s.ultimo) try { localStorage.setItem(CLAVE_POS, JSON.stringify(s.ultimo)); } catch { /* sin guardado */ }
+      }
+    },
+    /** true si el último toque fue un arrastre (ese toque no abre el asistente). */
+    movio() { const m = movioRef.current; movioRef.current = false; return m; },
+  };
 }
 
 const SUGERENCIAS = ['Cambiar la moto en cuotas', 'Un viaje', 'Invertir parte del aguinaldo'];

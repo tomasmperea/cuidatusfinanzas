@@ -25,7 +25,9 @@ export function Curva90({ esc, sel, con, opt, piso, minimo }: {
   const ticks: number[] = [];
   for (let v = Math.ceil(lo / paso) * paso; v <= hi; v += paso) ticks.push(v);
   // marcas de mes
+  // si el 1° del mes cae a menos de 30 px de "hoy", no se escribe el mes (si no, se pisan: "hodyjc")
   const meses = sel.map((d, k) => [d.fecha, k] as const).filter(([f], k) => k > 0 && f.endsWith('-01'));
+  const mesConTexto = (k: number) => x(k) - L >= 30;
   const kMin = Math.max(0, sel.findIndex((d) => d.fecha === minimo.fecha));
   const label = `Curva de liquidez a 90 días, escenario ${NOMBRE[esc].toLowerCase()}. Valle de ${fmtEntero(minimo.saldo)} el ${fmtDDMM(minimo.fecha)}. ` +
     `Piso de ${fmtEntero(piso)}.${banda ? ' De fondo, la banda entre conservador y optimista.' : ''}`;
@@ -55,7 +57,7 @@ export function Curva90({ esc, sel, con, opt, piso, minimo }: {
         {meses.map(([f, k]) => (
           <g key={f}>
             <line x1={x(k)} x2={x(k)} y1={T} y2={H - B} stroke="var(--grid)" />
-            <text x={x(k) + 3} y={H - 8} font-size="10" fill="var(--muted)">{nombreMes(f).slice(0, 3)}</text>
+            {mesConTexto(k) && <text x={x(k) + 3} y={H - 8} font-size="10" fill="var(--muted)">{nombreMes(f).slice(0, 3)}</text>}
           </g>
         ))}
         <text x={L} y={H - 8} font-size="10" fill="var(--muted)">hoy</text>
@@ -67,7 +69,8 @@ export function Curva90({ esc, sel, con, opt, piso, minimo }: {
         <text x={W - R} y={y(piso) - 4} text-anchor="end" font-size="10" font-weight="600" fill="var(--warn)">Piso {fmtAbrev(piso)}</text>
         <path d={linea(sel)} fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" />
         <circle cx={x(kMin)} cy={y(minimo.saldo)} r="4.5" fill="var(--card)" stroke="var(--warn)" stroke-width="2.5" />
-        <text x={Math.min(Math.max(x(kMin), L + 30), W - 40)} y={Math.min(y(minimo.saldo) + 16, H - B - 2)} text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--warn)">
+        <text {...etiquetaMinimo(x(kMin), y(minimo.saldo))} font-size="10.5" font-weight="700" fill="var(--warn)"
+          stroke="var(--card)" stroke-width="3" paint-order="stroke">
           {fmtAbrev(minimo.saldo)}
         </text>
         {d && i !== null && (
@@ -87,6 +90,17 @@ export function Curva90({ esc, sel, con, opt, piso, minimo }: {
       )}
     </div>
   );
+}
+
+/** Etiqueta del mínimo: al costado del punto (no abajo, donde choca con el eje y el rayado). */
+function etiquetaMinimo(px: number, py: number) {
+  const izq = px > W - 70;                         // cerca del borde derecho: texto a la izquierda del punto
+  const abajo = py < T + 20;                       // pegado arriba: va debajo
+  return {
+    x: izq ? px - 8 : px + 8,
+    y: abajo ? py + 16 : py - 8,
+    'text-anchor': izq ? 'end' : 'start',
+  } as const;
 }
 
 function niceStep(raw: number): number {

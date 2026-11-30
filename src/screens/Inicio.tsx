@@ -28,14 +28,7 @@ export function Inicio({ esc, setEsc, irA }: { esc: Escenario; setEsc: (e: Escen
       {/* Ajustes preventivos: del escenario central; solo si el RPC devuelve ítems (máx. 3). */}
       {esc !== 'central' ? (
         <div class="pad small" data-testid="ajustes-central">Los ajustes se calculan sobre el escenario central.</div>
-      ) : aj.error ? <AjustesError reload={aj.reload} /> : aj.data && (aj.data.ajustes?.length ?? 0) > 0 && (
-        <section class="card" aria-label="Ajustes preventivos" data-testid="ajustes" style="gap:4px">
-          <h2>Ajustes preventivos</h2>
-          <ul class="rows">
-            {aj.data.ajustes!.slice(0, 3).map((a) => <FilaAjuste a={a} />)}
-          </ul>
-        </section>
-      )}
+      ) : aj.error ? <AjustesError reload={aj.reload} /> : aj.data && <AjustesCard d={aj.data} />}
       <Load a={comp} que="los próximos compromisos" h={200}>
         {(c) => <Proximos7 items={c} hoy={kpis.data?.hoy ?? c[0]?.fecha} irA={irA} />}
       </Load>
@@ -44,16 +37,40 @@ export function Inicio({ esc, setEsc, irA }: { esc: Escenario; setEsc: (e: Escen
   );
 }
 
-function FilaAjuste({ a }: { a: NonNullable<Ajustes['ajustes']>[number] }) {
+type Ajuste = NonNullable<Ajustes['ajustes']>[number];
+
+/** Impacto que se muestra: el mismo que usó el motor para ordenar.
+ *  Riesgo de perforar el piso → mejora del mínimo; tendencia a la baja → mejora del saldo a 30 días.
+ *  Sin impacto (< $1) la fila no se muestra; sin filas, no hay tarjeta. */
+export function impactoAjuste(a: Ajuste, riesgo: boolean): { valor: number; que: string } | null {
+  const v = riesgo ? a.impacto?.delta_minimo : a.impacto?.delta_saldo_30d;
+  if (v == null || !(v >= 1)) return null;
+  return { valor: v, que: riesgo ? 'Mejora el mínimo en' : 'Mejora el saldo a 30 días en' };
+}
+
+function AjustesCard({ d }: { d: Ajustes }) {
+  const riesgo = !!d.disparo?.riesgo;
+  const filas = (d.ajustes ?? []).map((a) => ({ a, imp: impactoAjuste(a, riesgo) })).filter((f) => f.imp).slice(0, 3);
+  if (!filas.length) return null;
+  return (
+    <section class="card" aria-label="Ajustes preventivos" data-testid="ajustes" style="gap:4px">
+      <h2>Ajustes preventivos</h2>
+      <ul class="rows">
+        {filas.map(({ a, imp }) => <FilaAjuste a={a} imp={imp!} />)}
+      </ul>
+    </section>
+  );
+}
+
+function FilaAjuste({ a, imp }: { a: Ajuste; imp: { valor: number; que: string } }) {
   const titulo = taparEnTexto(normalizarTexto(a.titulo));
-  const delta = a.impacto?.delta_minimo;
   // con el ojito activo no se lee el texto de la IA (trae montos)
-  const label = `${titulo}.${estaOculto() ? '' : ' ' + normalizarTexto(a.texto)}${delta != null ? ` Mejora el mínimo en ${fmtExacto(delta)}.` : ''}`;
+  const label = `${titulo}.${estaOculto() ? '' : ' ' + normalizarTexto(a.texto)} ${imp.que} ${fmtExacto(imp.valor)}.`;
   return (
     <li class="fila1">
       <span class="sr">{label}</span>
       <span class="dos-lineas" aria-hidden="true">{titulo}</span>
-      {delta != null && <span class="num good" style="font-weight:650" aria-hidden="true">{fmtAbrev(delta, { signoMas: true })}</span>}
+      <span class="num good" style="font-weight:650" aria-hidden="true">{fmtAbrev(imp.valor, { signoMas: true })}</span>
     </li>
   );
 }
