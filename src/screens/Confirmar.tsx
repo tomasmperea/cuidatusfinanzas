@@ -93,7 +93,7 @@ export function HojaConfirmar({ d, p, pos, total, enviando, error, ultimo, confi
   const elegida = d.subcategorias.find((x) => x.id === subcat);
   // "Tarjetas" necesita saber qué tarjeta: si no viene sugerida, se completa en Editar
   const faltaTarjeta = subcat === 56 && !s.nota;
-  const destino = esTrf ? d.cuentas.find((c) => c.id === (s.destino_id ?? 101)) : undefined;
+  const destino = esTrf ? d.cuentas.find((c) => c.id === (s.destino_id ?? 102)) : undefined;
   // a una cuenta en dólares hay que cargar cuánto entró: eso va por «Editar»
   const otraMoneda = esTrf && destino?.moneda === 'USD';
   const puede = !enviando && (esTrf ? !otraMoneda : subcat != null && !faltaTarjeta);

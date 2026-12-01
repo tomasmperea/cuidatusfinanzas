@@ -474,3 +474,24 @@ li.fila1:has(.dos-lineas) { align-items: flex-start; padding-top: 10px; padding-
 .an-ley .l-sin::before { background: var(--neutral-bar); }
 .an-ley .l-piso::before { background: var(--warn-mark); }
 .sheet.asis { position: relative; }
+
+/* Fase 24: Fondos (Apartar / Liberar) */
+.fondos-acc { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fondos-acc .btn { min-height: 48px; background: var(--hero-ink); color: var(--hero); }
+.fondos-acc .btn.sec { background: var(--hero-chip); color: var(--hero-ink); border: 0; }
+.fondos-acc .btn:disabled { opacity: .5; }
+.fondos-hoja h2.big { margin: 0; font-size: 20px; font-weight: 800; }
+.fondos-monto { display: flex; flex-direction: column; gap: 4px; }
+.fondos-input { display: flex; align-items: baseline; gap: 4px; border-bottom: 2px solid var(--accent); }
+.fondos-input .disp { font-size: 36px; }
+.fondos-input input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 36px; font-weight: 800; padding: 4px 0; outline: none; }
+.fondos-efecto { background: var(--bg); border-radius: 20px; padding: 12px 16px; }
+.fondos-efecto dd.warn b { color: var(--warn); }
+.fondos-efecto dd.good b { color: var(--good); }
+.aviso-piso { background: var(--warn-soft); border: 1px solid var(--warn-line); color: var(--warn); border-radius: 16px; padding: 12px 14px; font-weight: 600; }
+.fondos-btns { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.fondos-btns .btn { min-height: 52px; }
+.btn.peligro { background: var(--warn); color: var(--warn-soft); }
+.sugerencia { margin: 0 16px; }
+.sugerencia .fondos-btns .btn.sec { background: rgba(255, 255, 255, .55); color: var(--p-menta-ink); border: 0; }
+.sugerencia .fondos-btns .btn:not(.sec) { background: var(--p-menta-ink); color: var(--p-menta); }

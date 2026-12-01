@@ -158,6 +158,8 @@ export interface MovCaja {
   contra_cuenta_id: number | null; contra_monto: number | null;
   /** reversa de un pago anulado (monto negativo, no se edita) / fecha en que se anuló este pago */
   reversa?: boolean; anulado_el?: string | null;
+  /** Santander ↔ Balanz: movimiento dentro de la liquidez (se muestra en gris, no cambia la liquidez) */
+  interna?: boolean;
 }
 export interface Pendiente {
   id: number; fecha: string; ts: string | null; monto: number; signo: number; descripcion: string | null;
@@ -168,6 +170,9 @@ export interface Caja {
   liquidez: { saldo: number; var_mes: number };
   cuentas: CuentaCaja[]; subcategorias: Subcat[]; atajos: Array<{ id: number; nombre: string; grupo: string }>;
   tarjetas: string[]; movimientos: MovCaja[]; pendientes: Pendiente[];
+  /** Fase 24: para Apartar / Liberar */
+  proyeccion?: { minimo: number; fecha: string } | null; piso?: number;
+  metas?: Array<{ id: number; nombre: string; objetivo: number; pct: number }>; reserva_total?: number;
 }
 export interface MovInput {
   id?: number; tipo: Flujo; monto: number; cuenta_id: number; subcat_id?: number | null; destino_id?: number | null;
@@ -310,8 +315,10 @@ export interface Reserva {
 export interface Metas {
   hoy: string; reserva: Reserva; ritmo_reserva_mes: number; piso: number;
   asignado_pct: number; libre_pct: number; asignado: number; libre: number;
-  valle: { minimo: number; fecha: string; asignado_en_pesos: number; toca_metas: boolean };
+  valle: { minimo: number; fecha: string; asignado_en_pesos: number; toca_metas: boolean; liberar?: number; piso?: number };
   metas: Meta[];
+  /** Sugerencia de ahorro del mes (no automática) */
+  sugerencia?: { monto: number; minimo: number; fecha: string; mes: string } | null;
   historial: Record<string, Array<{ fecha: string; avance: number }>>;
   movimientos_reserva: Array<{ id: number; fecha: string; cuenta_id: number; moneda: string; monto: number; titulo: string }>;
   archivadas: Array<{ id: number; nombre: string; objetivo: number; fecha_objetivo: string; pct: number; estado: string }>;

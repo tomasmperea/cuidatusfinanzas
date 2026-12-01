@@ -64,7 +64,10 @@ function simularEscritura(name: string, a: any) {
   const cta = (id: number) => caja.cuentas.find((c: any) => c.id === id);
   const mover = (m: any, k: number) => {
     const c = cta(m.cuenta_id); c.saldo += k * m.signo * m.monto;
-    if (m.cuenta_id !== 2) { caja.liquidez.saldo += k * m.signo * m.monto; caja.liquidez.var_mes += k * m.signo * m.monto; }
+    // Fase 24: la cuenta 100 ES la liquidez (su saldo ya es el total); Fondos (102) y Dólares (2) no son liquidez
+    if (m.cuenta_id === 100) { caja.liquidez.saldo += k * m.signo * m.monto; caja.liquidez.var_mes += k * m.signo * m.monto; }
+    if (m.cuenta_id === 102 && caja.reserva_total != null) caja.reserva_total += k * m.signo * m.monto;
+    if (caja.proyeccion && m.cuenta_id === 100) caja.proyeccion.minimo += k * m.signo * m.monto;
   };
   if (name === 'rpc_mov_guardar') {
     const p = a.p;
@@ -72,19 +75,19 @@ function simularEscritura(name: string, a: any) {
     const sub = caja.subcategorias.find((s: any) => s.id === p.subcat_id) || { nombre: 'Transferencia', grupo: 'Transferencia' };
     const m = { id: ++sec, ts: p.fecha + 'T19:12:00', fecha: p.fecha, monto: p.monto, signo: p.tipo === 'ingreso' ? 1 : -1, moneda: cta(p.cuenta_id).moneda,
       cuenta_id: p.cuenta_id, subcat_id: p.tipo === 'transferencia' ? 1 : p.subcat_id, editable: true, nota: p.nota,
-      titulo: p.tipo === 'transferencia' ? 'A ' + cta(p.destino_id).nombre : sub.nombre, grupo: sub.grupo,
+      titulo: p.tipo === 'transferencia' ? (p.destino_id === 102 ? 'Apartado' : p.cuenta_id === 102 ? 'Liberado' : 'A ' + cta(p.destino_id).nombre) : sub.nombre, grupo: sub.grupo,
       contra_cuenta_id: p.destino_id ?? null, contra_monto: p.monto_destino ?? null };
     mover(m, 1);
-    if (p.tipo === 'transferencia') { const d = cta(p.destino_id); d.saldo += p.monto_destino; if (p.destino_id !== 2) { caja.liquidez.saldo += p.monto_destino; caja.liquidez.var_mes += p.monto_destino; } }
+    if (p.tipo === 'transferencia') { mover({ cuenta_id: p.destino_id, signo: 1, monto: p.monto_destino }, 1); }
     caja.movimientos.unshift(m);
     if (p.evid_id) { (m as any)._evid = caja.pendientes.find((x: any) => x.id === p.evid_id); caja.pendientes = caja.pendientes.filter((x: any) => x.id !== p.evid_id); }
     return { ok: true, id: m.id, liquidez: caja.liquidez.saldo };
   }
   if (name === 'rpc_mov_borrar') {
     // como la base: al borrar, la conciliación libera el aviso del banco y vuelve a "a confirmar"
-    if (a.p_deshacer) { const m = borrados.get(a.p_id); if (m) { mover(m, 1); caja.movimientos.unshift(m); if (m._evid) caja.pendientes = caja.pendientes.filter((x: any) => x.id !== m._evid.id); } return { ok: true }; }
+    if (a.p_deshacer) { const m = borrados.get(a.p_id); if (m) { mover(m, 1); if (m.contra_cuenta_id) mover({ cuenta_id: m.contra_cuenta_id, signo: 1, monto: m.contra_monto }, 1); caja.movimientos.unshift(m); if (m._evid) caja.pendientes = caja.pendientes.filter((x: any) => x.id !== m._evid.id); } return { ok: true }; }
     const m = caja.movimientos.find((x: any) => x.id === a.p_id);
-    if (m) { mover(m, -1); borrados.set(m.id, m); caja.movimientos = caja.movimientos.filter((x: any) => x !== m); if (m._evid) caja.pendientes = [m._evid, ...caja.pendientes].sort((x: any, y: any) => (y.fecha + y.ts).localeCompare(x.fecha + x.ts)); }
+    if (m) { mover(m, -1); if (m.contra_cuenta_id) mover({ cuenta_id: m.contra_cuenta_id, signo: 1, monto: m.contra_monto }, -1); borrados.set(m.id, m); caja.movimientos = caja.movimientos.filter((x: any) => x !== m); if (m._evid) caja.pendientes = [m._evid, ...caja.pendientes].sort((x: any, y: any) => (y.fecha + y.ts).localeCompare(x.fecha + x.ts)); }
     return { ok: true };
   }
   if (name === 'rpc_pendiente_descartar') {
@@ -225,12 +228,13 @@ function estadoMetas() {
   const tot = act.reduce((a, m) => a + m.pct, 0);
   return { hoy: HOY, reserva: RES, ritmo_reserva_mes: 120000, piso: 200000, asignado_pct: tot, libre_pct: Math.max(1 - tot, 0),
     asignado: Math.round(tot * RES.total), libre: Math.round(Math.max(1 - tot, 0) * RES.total),
-    valle: { minimo: -230000, fecha: '2026-11-30', asignado_en_pesos: Math.round(tot * RES.fondos_ars), toca_metas: act.length > 0 },
+    valle: { minimo: -230000, fecha: '2026-11-30', asignado_en_pesos: Math.round(tot * RES.fondos_ars), toca_metas: act.length > 0, liberar: 90000, piso: 200000 },
+    sugerencia: new URLSearchParams(location.search).get('sug') === '0' ? null : { monto: 180000, minimo: 232000, fecha: '2026-12-17', mes: '2026-12' },
     metas: act.map((m) => calcMeta(m)).sort((a, b) => a.fecha_objetivo.localeCompare(b.fecha_objetivo)),
     historial: Object.fromEntries(act.map((m) => [String(m.id), [
       { fecha: '2026-09-15', avance: Math.round(m.pct * 380000) }, { fecha: '2026-10-15', avance: Math.round(m.pct * 520000) }]])),
     movimientos_reserva: [
-      { id: 1, fecha: '2026-11-01', cuenta_id: 101, moneda: 'ARS', monto: 80000, titulo: 'Desde Día a día' },
+      { id: 1, fecha: '2026-11-01', cuenta_id: 102, moneda: 'ARS', monto: 80000, titulo: 'Apartado' },
       { id: 2, fecha: '2026-10-05', cuenta_id: 2, moneda: 'USD', monto: 50, titulo: 'Desde Día a día' }],
     archivadas: metasSim!.filter((m) => m.estado !== 'activa').map((m) => ({ id: m.id, nombre: m.nombre, objetivo: m.objetivo, fecha_objetivo: m.fecha_objetivo, pct: m.pct, estado: m.estado })) };
 }

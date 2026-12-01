@@ -5,6 +5,7 @@ import { api, type Alerta, type Alertas, type EstadoAlerta } from '../api';
 import { fmtAbrev, fmtDDMM, fmtExacto, fmtUSD, nombreMes } from '../format';
 import { Icon } from '../ui';
 import { HojaAsistente } from './Asistente';
+import { irACajaCon } from '../app';
 import { activarPush, desactivarPush, estadoPush, probarPush, type EstadoPush } from '../push';
 
 const ver = (n: unknown) => fmtAbrev(Number(n), { ver: true });   // para el texto que va al asistente (sin máscara)
@@ -178,9 +179,11 @@ function TarjetaAviso({ a, nota, marcar, preguntar, irAMeta, irA }: {
         {preg(`Según la proyección no llego a mi meta de ${ver(x.objetivo)} para ${mesAnio(x.fecha_objetivo)}. ¿Qué puedo ajustar?`)}{ok('Visto')}</>;
       break;
     case 'metas_valle':
-      detalle = `El ${fmtDDMM(x.fecha_valle)} tu liquidez baja a ${fmtAbrev(x.minimo)} y en metas tenés ${fmtAbrev(x.asignado_en_pesos)} en pesos.`;
-      botones = <><button class="chip-g" onClick={() => irAMeta(a)}>Ver metas</button>
-        {preg('La proyección dice que un valle me obligaría a usar plata de mis metas. ¿Cómo lo evito?')}{ok('Visto')}</>;
+      // Fase 24: lo apartado no es liquidez → para no bajar del piso hay que liberar de Fondos
+      detalle = x.liberar ? `Liberá ${fmtAbrev(x.liberar)} de Fondos` : `El ${fmtDDMM(x.fecha_valle)} tu liquidez baja a ${fmtAbrev(x.minimo)}.`;
+      botones = <>{x.liberar ? <button class="chip-g" onClick={() => { irA('caja'); irACajaCon({ fondos: 'liberar', monto: x.liberar }); }} data-testid="liberar-aviso">Liberar {fmtAbrev(x.liberar)}</button>
+          : <button class="chip-g" onClick={() => irAMeta(a)}>Ver metas</button>}
+        {ok('Ya lo vi')}</>;
       break;
     case 'anulacion': {
       const pago = x.fecha_pago ? `pago del ${fmtDDMM(x.fecha_pago)}` : 'pago';

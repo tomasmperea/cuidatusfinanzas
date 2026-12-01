@@ -1,5 +1,6 @@
 // Metas de ahorro (diseño A): tarjeta en Inicio → pantalla Metas → detalle.
-// Regla: las metas se reparten el 100% de la reserva (Fondos + dólares al oficial compra); con una sola meta, tiene el 100%.
+// Regla: las metas se reparten el 100% de la reserva (Fondos = lo apartado + dólares al oficial compra); con una sola meta, tiene el 100%.
+// Fase 24: lo apartado NO es liquidez.
 // El avance = % de la meta × reserva actual. Todos los números salen de la base (rpc_metas / rpc_meta_simular).
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, type Meta, type MetaInput, type MetaSim, type Metas } from '../api';
@@ -57,15 +58,19 @@ export function TarjetaMetas({ irA }: { irA: (t: string) => void }) {
   if (m.error) return null;   // no es crítica: si falla, Inicio sigue igual
   if (!m.data) return <Skel h={132} />;   // reserva el lugar para que las tarjetas de abajo no salten
   const metas = m.data.metas;
+  const sug = m.data.sugerencia ? <TarjetaSugerencia s={m.data.sugerencia} /> : null;
   if (metas.length === 0) {
     return (
+      <>{sug}
       <section class="card" aria-label="Metas" data-testid="metas-vacia" style="gap:4px">
         <div class="cardhead"><h2>Metas</h2><button class="linkbtn" onClick={() => irA('metas')}>Crear una meta</button></div>
         <div class="small">Poné un objetivo de ahorro y te digo si llegás con tu proyección.</div>
       </section>
+      </>
     );
   }
   return (
+    <>{sug}
     <section class="card" aria-label="Metas" data-testid="tarjeta-metas" style="gap:8px">
       <div class="cardhead"><h2>Metas</h2><button class="linkbtn" onClick={() => irA('metas')}>Ver todas</button></div>
       {metas.slice(0, 3).map((x) => (
@@ -76,6 +81,25 @@ export function TarjetaMetas({ irA }: { irA: (t: string) => void }) {
           <span class={`small ${ESTADO[x.estado]?.cls === 'warn' ? 'warn' : ''}`} aria-hidden="true">{lineaEstado(x)}</span>
         </button>
       ))}
+    </section>
+    </>
+  );
+}
+
+/** Sugerencia de ahorro del mes: no se aparta sola; "Ahora no" la oculta hasta el mes que viene. */
+function TarjetaSugerencia({ s }: { s: NonNullable<Metas['sugerencia']> }) {
+  const [oculta, setOculta] = useState(() => { try { return localStorage.getItem('ctf-sug-oculta') === s.mes; } catch { return false; } });
+  if (oculta) return null;
+  const ahoraNo = () => { try { localStorage.setItem('ctf-sug-oculta', s.mes); } catch { /* sin almacenamiento: solo por ahora */ } setOculta(true); };
+  return (
+    <section class="hero-card menta sugerencia" aria-label="Sugerencia de ahorro" data-testid="sugerencia">
+      <div class="eyebrow">Podés apartar este mes</div>
+      <div class="hero-num num">{fmtExacto(s.monto)}</div>
+      <div class="small num">Tu liquidez más baja: <b>{fmtAbrev(s.minimo)} ({fmtDDMM(s.fecha)})</b></div>
+      <div class="fondos-btns">
+        <button class="btn sec" onClick={ahoraNo} data-testid="sug-ahora-no">Ahora no</button>
+        <button class="btn" onClick={() => irACajaCon({ fondos: 'apartar', monto: s.monto })} data-testid="sug-apartar">Apartar {fmtAbrev(s.monto)}</button>
+      </div>
     </section>
   );
 }
@@ -123,9 +147,8 @@ function TarjetaReserva({ m }: { m: Metas }) {
     </section>
     <div class="pad small" style="display:flex;flex-direction:column;gap:4px">
       {r.cotizacion_vieja && <span class="warn">La cotización del dólar tiene más de 5 días.</span>}
-      <span>Lo apartado sigue contando en tu liquidez. Si un valle te obliga a usarlo, te aviso.</span>
       {m.valle.toca_metas && <span class="warn" role="status" data-testid="valle-metas">
-        El {fmtDDMM(m.valle.fecha)} tu liquidez baja a {fmtAbrev(m.valle.minimo)}: tendrías que usar plata de metas.</span>}
+        Bajás del piso el {fmtDDMM(m.valle.fecha)}: liberá {fmtAbrev(m.valle.liberar ?? 0)} de Fondos.</span>}
     </div>
     </>
   );
@@ -213,7 +236,7 @@ function DetalleMeta({ m, meta, editar, recargar, irA }: { m: Metas; meta: Meta;
           {m.ritmo_reserva_mes > 0
             ? `En los últimos 90 días la reserva creció ${fmtAbrev(m.ritmo_reserva_mes)} por mes; a esta meta le tocan ${fmtAbrev(meta.ritmo_mes)}.` +
               (meta.fecha_estimada ? ` A ese ritmo la completás en ${mesLargo(meta.fecha_estimada)}.` : '')
-            : 'En los últimos 90 días la reserva no creció: para avanzar, pasá plata a Fondos o Dólares.'}
+            : 'En los últimos 90 días la reserva no creció: para avanzar, apartá plata en Fondos o comprá dólares.'}
         </div>
       </section>
 
@@ -231,7 +254,7 @@ function DetalleMeta({ m, meta, editar, recargar, irA }: { m: Metas; meta: Meta;
       )}
 
       <div class="pad acciones-meta">
-        <button class="btn" onClick={() => irACajaCon('transferencia')} data-testid="apartar"><Icon n="flechas" size={18} />Apartar ahora</button>
+        <button class="btn" onClick={() => irACajaCon({ fondos: 'apartar' })} data-testid="apartar"><Icon n="flechas" size={18} />Apartar ahora</button>
         <button class="btn sec" onClick={() => setPreguntar(textoPreg)} data-testid="preguntar-meta"><Icon n="chispa" size={18} />Preguntar al asistente</button>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="chip-g" onClick={editar} data-testid="editar-meta"><Icon n="lapiz" size={16} />Editar</button>

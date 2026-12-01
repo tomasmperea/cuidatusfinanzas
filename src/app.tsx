@@ -7,7 +7,7 @@ import { Inicio } from './screens/Inicio';
 import { Mes } from './screens/Mes';
 import { Compromisos } from './screens/Compromisos';
 import { Semana } from './screens/Semana';
-import { Caja } from './screens/Caja';
+import { Caja, type AccionCaja } from './screens/Caja';
 import { PantallaMetas } from './screens/Metas';
 import { alternarTema, temaActual, type Tema } from './tema';
 import { BotonCampana } from './screens/Avisos';
@@ -55,7 +55,7 @@ type Tab = (typeof TABS)[number]['id'];
 
 // Accesos directos del ícono (mantener apretado): ?accion=gasto|ingreso|transferencia → Caja con la hoja abierta.
 // Se lee una sola vez al arrancar y se limpia de la URL (así recargar no vuelve a abrir la hoja).
-type Accion = 'gasto' | 'ingreso' | 'transferencia';
+type Accion = AccionCaja;
 let accionPendiente: Accion | null = (() => {
   const a = new URLSearchParams(location.search).get('accion');
   return a === 'gasto' || a === 'ingreso' || a === 'transferencia' ? a : null;
@@ -65,9 +65,15 @@ if (accionPendiente) {
   q.delete('accion');
   history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + '#caja');
 }
-function tomarAccion(): Accion | null { const a = accionPendiente; accionPendiente = null; return a; }
-/** Abre Caja con una hoja (lo usa "Apartar ahora" en el detalle de una meta). */
-export function irACajaCon(a: Accion) { accionPendiente = a; location.hash = 'caja'; scrollTo(0, 0); }
+export function tomarAccion(): Accion | null { const a = accionPendiente; accionPendiente = null; return a; }
+/** Abre Caja con una hoja ("Apartar ahora" de una meta, la sugerencia de ahorro y el aviso de liberar). */
+export function irACajaCon(a: Accion) {
+  accionPendiente = a;
+  // si Caja ya está abierta, el hash no cambia: se le avisa para que tome la acción
+  if (location.hash === '#caja') dispatchEvent(new Event('ctf-accion-caja'));
+  else location.hash = 'caja';
+  scrollTo(0, 0);
+}
 
 // Pantallas sin pestaña propia: Metas (desde Inicio) y avisos (#avisos abre Inicio con la campanita, lo usa el push)
 type Pantalla = Tab | 'metas';

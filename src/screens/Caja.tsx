@@ -5,6 +5,7 @@ import { fmtAbrev, fmtDDMM, fmtDia, fmtExacto, fmtUSD, sumarDias } from '../form
 import { Icon, Load, Tri, useAsync } from '../ui';
 import { TarjetasHoy } from './TarjetasHoy';
 import { FranjaConfirmar, HojaConfirmar, resumenPend, type Paso } from './Confirmar';
+import { tomarAccion } from '../app';
 
 const ICONO_GRUPO: Record<string, string> = {
   Supermercado: 'cart', Transporte: 'bus', Ocio: 'copa', Vestimenta: 'remera', Viajes: 'avion', 'Salud y belleza': 'salud',
@@ -22,12 +23,17 @@ type Hoja =
   | { modo: 'editar'; mov: MovCaja }
   | { modo: 'confirmar'; p: Pendiente };
 type Aviso = { texto: string; deshacer?: () => Promise<unknown> } | null;
+/** Acción con la que se abre Caja: una hoja de registro o Apartar / Liberar en Fondos */
+export type AccionCaja = Flujo | { fondos: ModoFondos; monto?: number };
+type ModoFondos = 'apartar' | 'liberar';
+const FONDOS = 102;
 type Hecho = Paso & { tipo: 'conf' | 'desc'; deshacer: () => Promise<unknown>; movId?: number };
 type Revision = { items: Pendiente[]; idx: number; hechos: Hecho[]; editando: Pendiente | null; enviando: boolean; error: string };
 const pideConfirmar = () => /^#caja\/confirmar\b/.test(location.hash);
 
-export function Caja({ onCambio, accionInicial }: { onCambio?: () => void; accionInicial?: Flujo | null }) {
-  const [cuenta, setCuenta] = useState(100);
+export function Caja({ onCambio, accionInicial }: { onCambio?: () => void; accionInicial?: AccionCaja | null }) {
+  const [cuenta, setCuenta] = useState(accionInicial && typeof accionInicial === 'object' ? FONDOS : 100);
+  const [fondos, setFondos] = useState<{ modo: ModoFondos; monto?: number } | null>(null);
   const [n, setN] = useState(0);
   const caja = useAsync(() => api.caja(cuenta), [cuenta, n]);
   const [hoja, setHojaRaw] = useState<Hoja | null>(null);
@@ -35,9 +41,17 @@ export function Caja({ onCambio, accionInicial }: { onCambio?: () => void; accio
   const setHoja = (h: Hoja | null) => { if (h) setAviso(null); setHojaRaw(h); };
   const recargar = () => { setN((x) => x + 1); onCambio?.(); };
   // Entrada por acceso directo: abre la hoja apenas están los datos (una sola vez)
-  const [accionPend, setAccionPend] = useState<Flujo | null>(accionInicial ?? null);
+  const [accionPend, setAccionPend] = useState<AccionCaja | null>(accionInicial ?? null);
   useEffect(() => {
-    if (accionPend && caja.data) { setHoja({ modo: "nuevo", tipo: accionPend, subcat: null }); setAccionPend(null); }
+    const f = () => { const a = tomarAccion(); if (a) { if (typeof a === 'object') setCuenta(FONDOS); setAccionPend(a); } };
+    addEventListener('ctf-accion-caja', f);
+    return () => removeEventListener('ctf-accion-caja', f);
+  }, []);
+  useEffect(() => {
+    if (!accionPend || !caja.data) return;
+    if (typeof accionPend === 'object') setFondos({ modo: accionPend.fondos, monto: accionPend.monto });
+    else setHoja({ modo: "nuevo", tipo: accionPend, subcat: null });
+    setAccionPend(null);
   }, [accionPend, caja.data]);
 
   // Revisión de los movimientos a confirmar, de a uno
@@ -104,7 +118,7 @@ export function Caja({ onCambio, accionInicial }: { onCambio?: () => void; accio
               const n = d.pendientes.filter((x) => !resueltos.has(x.id)).length;
               return n > 0 && <FranjaConfirmar n={n} abrir={() => abrirRevision(d)} />;
             })()}
-            <TarjetaLiquidez d={d} cuenta={cuenta} setCuenta={setCuenta} />
+            <TarjetaLiquidez d={d} cuenta={cuenta} setCuenta={setCuenta} abrirFondos={(modo) => { setAviso(null); setFondos({ modo }); }} />
             <Atajos d={d} abrir={(h) => setHoja(h)} />
             <TarjetasHoy />
             <Movimientos movs={d.movimientos} hoy={d.hoy} nuevos={nuevos}
@@ -113,6 +127,8 @@ export function Caja({ onCambio, accionInicial }: { onCambio?: () => void; accio
             <button class="fab" aria-label="Registrar movimiento" data-testid="fab" onClick={() => setHoja({ modo: 'nuevo', tipo: 'gasto', subcat: null })}>
               <Icon n="plus" size={28} />
             </button>
+            {fondos && <HojaFondos d={d} modo={fondos.modo} montoInicial={fondos.monto} cerrar={() => setFondos(null)}
+              listo={(texto, deshacer) => { setFondos(null); setAviso({ texto, deshacer }); recargar(); }} />}
             {hoja && <HojaRegistro d={d} hoja={hoja} cuentaActual={cuenta} cerrar={() => setHoja(null)}
               listo={(r, deshacer) => { setHoja(null); setAviso({ texto: 'Guardado', deshacer }); recargar(); void r; }} />}
             {rev && rev.idx < rev.items.length && !rev.editando && (() => {
@@ -158,14 +174,27 @@ export function Caja({ onCambio, accionInicial }: { onCambio?: () => void; accio
   );
 }
 
-function TarjetaLiquidez({ d, cuenta, setCuenta }: { d: CajaData; cuenta: number; setCuenta: (c: number) => void }) {
+function TarjetaLiquidez({ d, cuenta, setCuenta, abrirFondos }: { d: CajaData; cuenta: number; setCuenta: (c: number) => void; abrirFondos: (m: ModoFondos) => void }) {
+  // la tarjeta grande muestra la cuenta elegida (Liquidez, Fondos o Dólares)
+  const sel = d.cuentas.find((c) => c.id === cuenta) ?? d.cuentas[0];
   const v = d.liquidez.var_mes;
+  const metas = d.metas ?? [];
+  const pctMeta = (m: { objetivo: number; pct: number }) => Math.round((100 * m.pct * (d.reserva_total ?? 0)) / m.objetivo);
+  const chip = sel.id === 100 ? <span class="num"><Tri up={v >= 0} color="currentColor" />{fmtAbrev(v, { signoMas: true })} este mes</span>
+    : sel.id === FONDOS && metas.length === 1 ? <span class="num">{metas[0].nombre} {pctMeta(metas[0])}%</span>
+    : sel.id === FONDOS && metas.length > 1 ? <span>{metas.length} metas</span> : null;
   return (
-    <section class="hero-card" aria-label="Liquidez" data-testid="liquidez-caja">
+    <section class="hero-card" aria-label={sel.nombre} data-testid="liquidez-caja">
       <svg class="blob" width="150" height="150" viewBox="0 0 150 150" aria-hidden="true"><path d="M75 5c18 0 22 18 38 26s34 6 34 30-18 24-22 40-6 44-32 44-26-20-42-28S3 112 3 88s16-26 20-42S47 5 75 5z" fill="#FFFFFF" /></svg>
-      <div class="eyebrow">Liquidez</div>
-      <div class="hero-num num" data-testid="liquidez-valor">{fmtExacto(Math.round(d.liquidez.saldo))}</div>
-      <div class="chips"><span class="num"><Tri up={v >= 0} color="currentColor" />{fmtAbrev(v, { signoMas: true })} este mes</span></div>
+      <div class="eyebrow">{sel.nombre}</div>
+      <div class="hero-num num" data-testid="liquidez-valor">{fmtMon(sel.moneda === 'USD' ? (sel.saldo ?? 0) : Math.round(sel.saldo ?? 0), sel.moneda)}</div>
+      {chip && <div class="chips">{chip}</div>}
+      {sel.id === FONDOS && (
+        <div class="fondos-acc" role="group" aria-label="Fondos">
+          <button class="btn" onClick={() => abrirFondos('apartar')} data-testid="apartar-fondos">Apartar</button>
+          <button class="btn sec" onClick={() => abrirFondos('liberar')} disabled={(sel.saldo ?? 0) <= 0} data-testid="liberar-fondos">Liberar</button>
+        </div>
+      )}
       <div class="cuentas" role="group" aria-label="Cuenta">
         {d.cuentas.map((c: CuentaCaja) => (
           <button aria-pressed={cuenta === c.id} onClick={() => setCuenta(c.id)} data-cuenta={c.id}>
@@ -175,6 +204,81 @@ function TarjetaLiquidez({ d, cuenta, setCuenta }: { d: CajaData; cuenta: number
         ))}
       </div>
     </section>
+  );
+}
+
+/** Apartar (Liquidez → Fondos) o Liberar (Fondos → Liquidez). Lo apartado no es liquidez. */
+function HojaFondos({ d, modo, montoInicial, cerrar, listo }: {
+  d: CajaData; modo: ModoFondos; montoInicial?: number; cerrar: () => void;
+  listo: (texto: string, deshacer: () => Promise<unknown>) => void;
+}) {
+  const [txt, setTxt] = useState(montoInicial ? fmtExacto(montoInicial).replace('$', '') : '');
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    input.current?.focus();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && cerrar();
+    addEventListener('keydown', k);
+    return () => { removeEventListener('keydown', k); prev?.focus?.(); };
+  }, []);
+  const apartar = modo === 'apartar';
+  const monto = Number(txt.replace(/\D/g, '')) || 0;
+  const liq = d.liquidez.saldo;
+  const fondos = d.cuentas.find((c) => c.id === FONDOS)?.saldo ?? 0;
+  const piso = d.piso ?? 0;
+  const p = d.proyeccion;
+  const minDespues = p ? p.minimo - (apartar ? monto : -monto) : null;
+  const bajaPiso = apartar && monto > 0 && minDespues != null && minDespues < piso;
+  const reserva = d.reserva_total ?? fondos;
+  const pctDe = (m: { objetivo: number; pct: number }, r: number) => Math.max(0, Math.round((100 * m.pct * r) / m.objetivo));
+  const filas: Array<[string, string, string?]> = [
+    ['Liquidez hoy', fmtExacto(Math.round(liq + (apartar ? -monto : monto)))],
+    ...(apartar && p && minDespues != null ? [['Tu liquidez más baja', `${fmtAbrev(minDespues)} (${fmtDDMM(p.fecha)})`, bajaPiso ? 'warn' : 'good'] as [string, string, string]] : []),
+    ['Fondos', fmtExacto(Math.round(fondos + (apartar ? monto : -monto)))],
+    ...(!apartar ? (d.metas ?? []).map((m) => [m.nombre, `${pctDe(m, reserva)}% → ${pctDe(m, reserva - monto)}%`, monto > 0 ? 'warn' : undefined] as [string, string, string?]) : []),
+  ];
+  const guardar = async () => {
+    setError('');
+    if (monto <= 0) return setError('Cargá un monto');
+    if (!apartar && monto > fondos) return setError(`En Fondos tenés ${fmtExacto(Math.round(fondos))}`);
+    setEnviando(true);
+    try {
+      const r = await api.guardarMov({ tipo: 'transferencia', monto, cuenta_id: apartar ? 100 : FONDOS, destino_id: apartar ? FONDOS : 100,
+        subcat_id: 1, monto_destino: monto, fecha: d.hoy, nota: null, evid_id: null });
+      listo(apartar ? 'Apartado' : 'Liberado', () => api.borrarMov(r.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo guardar');
+      setEnviando(false);
+    }
+  };
+  const titulo = apartar ? 'Apartar' : 'Liberar';
+  return (
+    <div class="scrim" onClick={(e) => e.target === e.currentTarget && cerrar()}>
+      <div class="sheet fondos-hoja" role="dialog" aria-modal="true" aria-label={titulo} tabIndex={-1} ref={ref} data-testid="hoja-fondos">
+        <div class="grab" />
+        <div class="cardhead"><h2 class="big">{titulo}</h2>
+          <button class="iconbtn" aria-label="Cerrar" onClick={cerrar}><Icon n="cerrar" size={20} /></button></div>
+        <label class="fondos-monto">
+          <span class="small">{apartar ? 'Sale de tu liquidez' : 'Vuelve a tu liquidez'}</span>
+          <span class="fondos-input"><span class="disp" aria-hidden="true">$</span>
+            <input ref={input} class="disp num" inputmode="numeric" autocomplete="off" aria-label="Monto" placeholder="0" value={txt} data-testid="monto-fondos"
+              onInput={(e) => { const v = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 11); setTxt(v ? Number(v).toLocaleString('es-AR') : ''); setError(''); }} /></span>
+        </label>
+        <dl class="fondos-efecto num" data-testid="efecto-fondos">
+          {filas.map(([k, val, c]) => <><dt>{k}</dt><dd class={c ?? ''}><b>{val}</b></dd></>)}
+        </dl>
+        {bajaPiso && <div class="aviso-piso" role="alert" data-testid="baja-piso">Bajás del piso el {fmtDDMM(p!.fecha)}</div>}
+        {error && <div class="msg" role="alert">{error}</div>}
+        <div class="fondos-btns">
+          <button class="btn sec" onClick={cerrar}>Cancelar</button>
+          <button class={`btn${bajaPiso ? ' peligro' : ''}`} disabled={enviando} onClick={guardar} data-testid="guardar-fondos">
+            {enviando ? 'Guardando…' : bajaPiso ? 'Apartar igual' : titulo}</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -222,12 +326,12 @@ function Movimientos({ movs, hoy, nuevos, editar, borrar }: { movs: MovCaja[]; h
                   {m.anulado_el
                     ? <div class="small ell"><span class="tag-anulado">Anulado el {fmtDDMM(m.anulado_el)}</span>{m.nota && m.nota !== m.titulo && ' · ' + m.nota}</div>
                     : m.nota && m.nota !== m.titulo && <div class="small ell">{m.nota}</div>}</div>
-                <span class={`num nw amt${m.monto * m.signo > 0 ? ' good' : ''}`}>
-                  {m.anulado_el ? <s aria-label={`${fmtMon(m.monto * m.signo, m.moneda)}, anulado`}>{fmtMon(m.monto * m.signo, m.moneda)}</s> : fmtMon(m.monto * m.signo, m.moneda)}
+                <span class={`num nw amt${m.interna ? ' muted' : m.monto * m.signo > 0 ? ' good' : ''}`}>
+                  {m.interna ? fmtMon(m.monto, m.moneda) : m.anulado_el ? <s aria-label={`${fmtMon(m.monto * m.signo, m.moneda)}, anulado`}>{fmtMon(m.monto * m.signo, m.moneda)}</s> : fmtMon(m.monto * m.signo, m.moneda)}
                 </span>
                 {m.editable ? (
                   <>
-                    <button class="act" aria-label={`Editar ${m.titulo}`} onClick={() => editar(m)}><Icon n="lapiz" size={18} /></button>
+                    {m.interna ? <span class="act-vacio" aria-hidden="true" /> : <button class="act" aria-label={`Editar ${m.titulo}`} onClick={() => editar(m)}><Icon n="lapiz" size={18} /></button>}
                     <button class="act" aria-label={`Borrar ${m.titulo}`} onClick={() => borrar(m)}><Icon n="tacho" size={18} /></button>
                   </>
                 ) : <span class="act-vacio" aria-hidden="true" />}
@@ -244,24 +348,26 @@ function Movimientos({ movs, hoy, nuevos, editar, borrar }: { movs: MovCaja[]; h
 type Panel = null | 'categoria' | 'tipo' | 'cuenta' | 'destino' | 'fecha' | 'tarjeta';
 
 function inicial(h: Hoja, d: CajaData, cuentaActual: number) {
-  const base = { tipo: 'gasto' as Flujo, subcat: null as number | null, cuenta: cuentaActual === 2 ? 100 : cuentaActual,
+  const base = { tipo: 'gasto' as Flujo, subcat: null as number | null, cuenta: cuentaActual === 2 || cuentaActual === 101 ? 100 : cuentaActual,
     destino: null as number | null, expr: '', exprDest: '', fecha: d.hoy, nota: '', evid: null as number | null, id: undefined as number | undefined };
   if (h.modo === 'nuevo') {
-    const destino = h.tipo === 'transferencia' ? (h.destino ?? (base.cuenta === 100 ? 101 : 100)) : null;
+    const destino = h.tipo === 'transferencia' ? (h.destino ?? (base.cuenta === 100 ? FONDOS : 100)) : null;
     return { ...base, tipo: h.tipo, subcat: h.subcat ?? null, destino };
   }
   if (h.modo === 'confirmar') {
     const s = h.p.sugerencia;
-    return { ...base, cuenta: 100, tipo: s.tipo, subcat: s.subcat_id ?? null, destino: s.tipo === 'transferencia' ? (s.destino_id ?? 101) : null,
+    return { ...base, cuenta: 100, tipo: s.tipo, subcat: s.subcat_id ?? null, destino: s.tipo === 'transferencia' ? (s.destino_id ?? FONDOS) : null,
       expr: aTexto(h.p.monto), fecha: h.p.fecha < (d.desde ?? h.p.fecha) ? d.hoy : h.p.fecha,
       nota: s.nota ?? h.p.descripcion ?? '', evid: h.p.id };
   }
   const m = h.mov;
+  // Balanz (101) es parte de la Liquidez: se edita como Liquidez
+  const liq = <T extends number | null>(c: T): T => (c === 101 ? 100 : c) as T;
   const esTrf = m.subcat_id === 1 || m.contra_cuenta_id != null;
   // una transferencia se edita desde su lado de salida
   const sale = !esTrf || m.signo < 0;
   return { ...base, id: m.id, tipo: (esTrf ? 'transferencia' : m.signo > 0 ? 'ingreso' : 'gasto') as Flujo, subcat: esTrf ? 1 : m.subcat_id,
-    cuenta: sale ? m.cuenta_id : (m.contra_cuenta_id ?? 100), destino: esTrf ? (sale ? m.contra_cuenta_id : m.cuenta_id) : null,
+    cuenta: liq(sale ? m.cuenta_id : (m.contra_cuenta_id ?? 100)), destino: esTrf ? liq(sale ? m.contra_cuenta_id : m.cuenta_id) : null,
     expr: aTexto(sale ? m.monto : (m.contra_monto ?? m.monto)), exprDest: esTrf ? aTexto(sale ? (m.contra_monto ?? m.monto) : m.monto) : '',
     fecha: m.fecha, nota: m.nota && m.nota !== m.titulo ? m.nota : '' };
 }
@@ -272,7 +378,7 @@ function movConfirmado(d: CajaData, p: Pendiente, subcat: number | null): MovInp
   const trf = s.tipo === 'transferencia';
   return {
     tipo: s.tipo, monto: p.monto, cuenta_id: 100, subcat_id: trf ? 1 : subcat,
-    destino_id: trf ? (s.destino_id ?? 101) : null, monto_destino: trf ? p.monto : null,
+    destino_id: trf ? (s.destino_id ?? FONDOS) : null, monto_destino: trf ? p.monto : null,
     fecha: p.fecha < (d.desde ?? p.fecha) ? d.hoy : p.fecha,
     nota: (s.nota ?? p.descripcion ?? '').trim() || null, evid_id: p.id,
   };
@@ -340,7 +446,7 @@ function HojaRegistro({ d, hoja, cuentaActual, cerrar, listo, textoGuardar = 'Gu
   const cambiarTipo = (t: Flujo) => {
     setTipo(t);
     setPanel(null);
-    if (t === 'transferencia') { setSubcat(1); if (destino == null || destino === cuenta) setDestino(cuenta === 100 ? 101 : 100); }
+    if (t === 'transferencia') { setSubcat(1); if (destino == null || destino === cuenta) setDestino(cuenta === 100 ? FONDOS : 100); }
     else { setDestino(null); setEnDestino(false); if (!sc || sc.flujo !== t) { setSubcat(null); setPanel('categoria'); } }
   };
 
@@ -426,7 +532,7 @@ function HojaRegistro({ d, hoja, cuentaActual, cerrar, listo, textoGuardar = 'Gu
           <Opciones items={(['gasto', 'ingreso', 'transferencia'] as Flujo[]).map((t) => [t, NOM_TIPO[t]])} sel={tipo} elegir={(t) => cambiarTipo(t as Flujo)} />
         ) : panel === 'cuenta' ? (
           <Opciones items={d.cuentas.map((c) => [c.id, c.nombre])} sel={cuenta}
-            elegir={(c) => { setCuenta(Number(c)); if (destino === Number(c)) setDestino(Number(c) === 100 ? 101 : 100); setPanel(null); }} />
+            elegir={(c) => { setCuenta(Number(c)); if (destino === Number(c)) setDestino(Number(c) === 100 ? FONDOS : 100); setPanel(null); }} />
         ) : panel === 'destino' ? (
           <Opciones items={d.cuentas.filter((c) => c.id !== cuenta).map((c) => [c.id, c.nombre])} sel={destino ?? 0}
             elegir={(c) => { setDestino(Number(c)); setPanel(null); setError(''); }} />
