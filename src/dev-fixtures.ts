@@ -115,11 +115,13 @@ export function activarAsistenteFicticio(params: URLSearchParams) {
     if (/aguinaldo|invert|dónde lo pongo|qué hago con|arriesg|si pongo/i.test(mensaje) || /^(1 mes|3 meses|6 meses|1 año o más)$/.test(mensaje)) {
       if (/arriesg/i.test(mensaje)) arriesgar = true;
       if (/2,00 M|2\.000\.000/.test(mensaje)) montoAn = 2_000_000;
-      const plazo = mensaje.match(/(\d+) mes/)?.[1] ?? (/año/.test(mensaje) ? '12' : null);
+      const diasM = mensaje.match(/(\d+) d[ií]as/)?.[1];
+      if (diasM) diasAn = Number(diasM);
+      const plazo = mensaje.match(/(\d+) mes/)?.[1] ?? (/año/.test(mensaje) ? '12' : diasM ? String(Math.ceil(Number(diasM) / 30)) : null);
       if (!plazo && arriesgar && !plazoAn) return { id: 3, uso, respuesta: { tipo: 'pregunta', texto: '', preguntas: [{ texto: '¿Por cuánto tiempo?', opciones: ['1 mes', '3 meses', '6 meses', '1 año o más'] }] } };
       if (plazo) plazoAn = Number(plazo);
       return { id: 4, uso, respuesta: { tipo: 'analisis', texto: 'Lo investigo con datos de mercado.',
-        analisis: { monto: montoAn, plazo_meses: plazoAn || 6, ...(arriesgar ? { perfil: 'arriesgado' as const, perfil_cita: 'arriesgar' } : {}) } } };
+        analisis: { monto: montoAn, plazo_meses: plazoAn || 6, ...(diasAn ? { plazo_dias: diasAn } : {}), ...(arriesgar ? { perfil: 'arriesgado' as const, perfil_cita: 'arriesgar' } : {}) } } };
     }
     if (turno === 1) {
       return { id: 1, uso, respuesta: { tipo: 'pregunta', texto: 'Para proyectarlo bien me faltan dos datos:', preguntas: [
@@ -280,14 +282,14 @@ function simularMetasAvisos(name: string, a: any, params: URLSearchParams) {
 }
 
 // ---- Análisis con investigación simulado (datos SINTÉTICOS, no son de Tomás) ----
-let secAn = 0, arriesgar = false, montoAn = 1_000_000, plazoAn = 0;
+let secAn = 0, arriesgar = false, montoAn = 1_000_000, plazoAn = 0, diasAn = 0;
 let ultimoAnalisis: { id: string; conversacion: string } | null = null;
 const analisisSim = new Map<string, { t0: number; p: any }>();
 function analisisEstadoSim(id: string, params: URLSearchParams) {
   const a = analisisSim.get(id);
   if (!a) return null;
   const seg = (Date.now() - a.t0) / 1000;
-  const base = { id, conversacion: a.p.conversacion, monto: a.p.monto, plazo_meses: a.p.plazo_meses, desde: '2026-11-26', perfil: a.p.perfil ?? 'moderado',
+  const base = { id, conversacion: a.p.conversacion, monto: a.p.monto, plazo_meses: a.p.plazo_meses, plazo_dias: a.p.plazo_dias ?? null, desde: '2026-11-26', perfil: a.p.perfil ?? 'moderado',
     perfil_puntual: !!a.p.perfil, pregunta: a.p.pregunta, mensaje_id: 50, guardado: false, error: null, resultado: null };
   if (seg < 4) return { ...base, estado: 'investigando', paso: Math.min(5, 1 + Math.floor(seg / 0.9)) };
   if (params.get('an') === 'error') return { ...base, estado: 'error', paso: 3, error: 'No pude terminar el análisis.' };
@@ -318,7 +320,7 @@ function resultadoSim(p: any, params: URLSearchParams) {
   ];
   const enRanking = alts.filter((a) => !a.perfora && !a.fuera_de_perfil).sort((a, b) => b.ganancia.central - a.ganancia.central);
   return {
-    version: 1, generado: '2026-11-26T18:40:00Z', monto: p.monto, plazo_meses: p.plazo_meses, desde: '2026-11-26', hasta: '2027-05-26', dias: 181,
+    version: 1, generado: '2026-11-26T18:40:00Z', monto: p.monto, plazo_meses: p.plazo_meses, plazo_dias: p.plazo_dias ?? null, desde: '2026-11-26', hasta: '2027-05-26', dias: 181,
     perfil, perfil_puntual: !!p.perfil, piso: 100000,
     inflacion: { mensual: 0.019, periodo: 0.1196, fuente: 'REM BCRA' },
     base: { conservador: { minimo: 1370000, mes: '2027-02' }, central: { minimo: 1380000, mes: '2027-02' }, optimista: { minimo: 1390000, mes: '2027-02' } },

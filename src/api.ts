@@ -250,8 +250,8 @@ export function setAsistenteImpl(fn: AsistenteFn) { asistenteImpl = fn; }
 // ---------- Análisis con investigación (Fase 19, Edge Function "investigar", asíncrono) ----------
 // Todos los números salen del cálculo en el servidor (tasas con fuente + simulación de liquidez); la app solo los muestra.
 export type Perfil = 'conservador' | 'moderado' | 'arriesgado';
-export interface PropuestaAnalisis { monto: number; plazo_meses: number; desde?: string; perfil?: Perfil; perfil_cita?: string; objetivo?: string }
-export interface PedidoAnalisis { conversacion: string; pregunta: string; monto: number; plazo_meses: number; desde?: string; perfil?: Perfil | null }
+export interface PropuestaAnalisis { monto: number; plazo_meses: number; plazo_dias?: number | null; desde?: string; perfil?: Perfil; perfil_cita?: string; objetivo?: string }
+export interface PedidoAnalisis { conversacion: string; pregunta: string; monto: number; plazo_meses: number; plazo_dias?: number | null; desde?: string; perfil?: Perfil | null }
 type Esc3 = Record<Escenario, number>;
 export interface AltAnalisis {
   id: string; tipo: string; nombre: string; ticker?: string; moneda: 'ARS' | 'CER' | 'USD'; riesgo: 'bajo' | 'medio' | 'alto';
@@ -262,7 +262,7 @@ export interface AltAnalisis {
   serie: Array<{ mes: string; con: number; sin: number }>;
 }
 export interface ResultadoAnalisis {
-  version: number; generado: string; monto: number; plazo_meses: number; desde: string; hasta: string; dias: number;
+  version: number; generado: string; monto: number; plazo_meses: number; plazo_dias?: number | null; desde: string; hasta: string; dias: number;
   perfil: Perfil; perfil_puntual: boolean; piso: number;
   inflacion: { mensual: number; periodo: number; fuente: string };
   base: Record<Escenario, { minimo: number; mes: string | null } | null>;
@@ -272,7 +272,7 @@ export interface ResultadoAnalisis {
 }
 export interface EstadoAnalisis {
   id: string; conversacion: string; estado: 'pendiente' | 'investigando' | 'listo' | 'error'; paso: number;
-  monto: number; plazo_meses: number; desde: string; perfil: Perfil; perfil_puntual: boolean; pregunta: string;
+  monto: number; plazo_meses: number; plazo_dias?: number | null; desde: string; perfil: Perfil; perfil_puntual: boolean; pregunta: string;
   mensaje_id: number | null; guardado: boolean; error: string | null; resultado: ResultadoAnalisis | null;
 }
 type InvestigarFn = (p: PedidoAnalisis) => Promise<{ id: string; perfil: Perfil; perfil_puntual: boolean }>;

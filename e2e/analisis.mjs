@@ -82,6 +82,30 @@ for (const [scheme, width] of [['dark', 390], ['light', 390], ['dark', 360]]) {
   await ctx.close();
 }
 
+// Fase 22: plazo en días ("10 días" no se redondea a 1 mes) → confirmación, investigación y resultado en días
+for (const width of [390, 360]) {
+  const p = await (await b.newContext({ viewport: { width, height: 800 } })).newPage();
+  p.on('pageerror', (e) => errores.push(e.message));
+  await abrir(p, '&an=verif');
+  await preguntar(p, 'Tengo $1,00 M. ¿Dónde lo pongo 10 días?');
+  await p.waitForSelector('[data-testid="an-propuesta"]', { timeout: 5000 }).catch(() => fallas.push('días: no llegó la confirmación'));
+  const pl = await texto(p, '[data-testid="an-plazo"]');
+  ok(pl.startsWith('10 días · hasta') && !pl.includes('mes'), `días: plazo mal en la confirmación: ${pl}`);
+  await p.click('[data-testid="an-cambiar"]');
+  await p.click('[data-testid="an-editar"] >> text=3 meses');
+  ok((await texto(p, '[data-testid="an-plazo"]')).startsWith('3 meses'), 'días: no cambió a meses');
+  await p.click('[data-testid="an-editar"] >> text=10 días');
+  ok((await texto(p, '[data-testid="an-plazo"]')).startsWith('10 días'), 'días: no volvió a 10 días');
+  await sinDesborde(p, '[data-testid="an-propuesta"] dd', `días: desborde a ${width}`);
+  if (out && width === 390) await p.screenshot({ path: `${out}/an-dias-confirmacion.png` });
+  await p.click('[data-testid="an-cambiar"]');
+  await p.click('[data-testid="an-investigar"]');
+  await p.waitForSelector('[data-testid="an-resultado"]', { timeout: 12000 }).catch(() => fallas.push('días: no llegó el resultado'));
+  const r = await texto(p, '[data-testid="an-resultado"]');
+  ok(r.includes('por 10 días') && r.includes('· 10 días'), `días: el resultado no dice 10 días: ${r.slice(0, 160)}`);
+  if (out && width === 390) await p.screenshot({ path: `${out}/an-dias-resultado.png` });
+}
+
 // 1b: perfil puntual pedido explícito + falta el plazo
 {
   const p = await (await b.newContext({ viewport: { width: 390, height: 800 } })).newPage();

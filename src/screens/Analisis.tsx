@@ -14,10 +14,14 @@ const ESCS: Escenario[] = ['conservador', 'central', 'optimista'];
 const PASOS = ['Tu liquidez, valles y metas', 'Tasas, bonos y dólar', 'Research y noticias', 'Escenarios', 'Impacto en tu liquidez'];
 const nf2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export const plazoTxt = (n: number) => (n === 1 ? '1 mes' : n === 12 ? '1 año' : n % 12 === 0 ? `${n / 12} años` : `${n} meses`);
+export const plazoTxt = (n: number, dias?: number | null) => (dias ? `${dias} ${dias === 1 ? 'día' : 'días'}`
+  : n === 1 ? '1 mes' : n === 12 ? '1 año' : n % 12 === 0 ? `${n / 12} años` : `${n} meses`);
+/** Plazo de un análisis: en días si Tomás lo pidió así (Fase 22), si no en meses */
+const plazoR = (r: { plazo_meses: number; plazo_dias?: number | null }) => plazoTxt(r.plazo_meses, r.plazo_dias);
 const ptsTxt = (x: number) => `${x >= 0 ? '+' : '−'}${nf2.format(Math.abs(x))} pts`;
 const mesTxt = (ym: string | null | undefined) => (ym ? nombreMes(ym + '-01') : '');
-function hastaDe(desde: string, meses: number) {
+function hastaDe(desde: string, meses: number, dias?: number | null) {
+  if (dias) return new Date(Date.parse(desde + 'T00:00:00Z') + dias * 86400000).toISOString().slice(0, 10);
   const [y, m, d] = desde.split('-').map(Number);
   const f = new Date(Date.UTC(y, m - 1 + meses, 1));
   const ult = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, 0)).getUTCDate();
@@ -28,10 +32,11 @@ const pie = <p class="small an-pie"><Icon n="candado" size={16} /><span>Solo lee
 
 // ---------- 1 / 1b: confirmación ----------
 export function Propuesta({ p, hoy, activo, lanzar }: {
-  p: PropuestaAnalisis; hoy: string; activo: boolean; lanzar: (q: { monto: number; plazo_meses: number; perfil: Perfil | null; desde?: string }) => Promise<void>;
+  p: PropuestaAnalisis; hoy: string; activo: boolean; lanzar: (q: { monto: number; plazo_meses: number; plazo_dias?: number | null; perfil: Perfil | null; desde?: string }) => Promise<void>;
 }) {
   const [monto, setMonto] = useState(p.monto);
   const [plazo, setPlazo] = useState(p.plazo_meses);
+  const [dias, setDias] = useState<number | null>(p.plazo_dias ?? null);   // Fase 22: plazo en días
   const [perfil, setPerfil] = useState<Perfil>(p.perfil ?? PERFIL_BASE);
   const [editar, setEditar] = useState(false);
   const [estado, setEstado] = useState<'listo' | 'enviando' | 'lanzado'>('listo');
@@ -40,7 +45,7 @@ export function Propuesta({ p, hoy, activo, lanzar }: {
   const puntual = perfil !== PERFIL_BASE;
   const ir = async () => {
     setEstado('enviando'); setError(null);
-    try { await lanzar({ monto, plazo_meses: plazo, perfil: puntual ? perfil : null, desde: p.desde }); setEstado('lanzado'); }
+    try { await lanzar({ monto, plazo_meses: plazo, plazo_dias: dias, perfil: puntual ? perfil : null, desde: p.desde }); setEstado('lanzado'); }
     catch (e) { setError(e instanceof Error ? e.message : 'No pude empezar el análisis.'); setEstado('listo'); }
   };
   const bloqueado = !activo || estado !== 'listo';
@@ -50,7 +55,7 @@ export function Propuesta({ p, hoy, activo, lanzar }: {
       <div class="asis-tit">Lo investigo con datos de mercado</div>
       <dl class="asis-datos num">
         <dt>Monto</dt><dd data-testid="an-monto">{fmtAbrev(monto)}</dd>
-        <dt>Plazo</dt><dd>{plazoTxt(plazo)} · hasta {fmtDDMM(hastaDe(desde, plazo))}</dd>
+        <dt>Plazo</dt><dd data-testid="an-plazo">{plazoTxt(plazo, dias)} · hasta {fmtDDMM(hastaDe(desde, plazo, dias))}</dd>
         <dt>Perfil</dt><dd data-testid="an-perfil">{PERFIL[perfil]}{puntual ? ' · solo esta' : ''}</dd>
       </dl>
       {editar && !bloqueado && (
@@ -60,7 +65,8 @@ export function Propuesta({ p, hoy, activo, lanzar }: {
             onInput={(e) => { const v = Number((e.target as HTMLInputElement).value.replace(/\D/g, '')); if (v > 0) setMonto(v); }} />
           <div class="small" id="an-plazo-l">Plazo</div>
           <div class="asis-chips" role="group" aria-labelledby="an-plazo-l">
-            {[1, 3, 6, 12, 24].map((n) => <button class="chip-g" aria-pressed={plazo === n} onClick={() => setPlazo(n)}>{plazoTxt(n)}</button>)}
+            {p.plazo_dias ? <button class="chip-g" aria-pressed={dias === p.plazo_dias} onClick={() => setDias(p.plazo_dias!)}>{plazoTxt(0, p.plazo_dias)}</button> : null}
+            {[1, 3, 6, 12, 24].map((n) => <button class="chip-g" aria-pressed={!dias && plazo === n} onClick={() => { setPlazo(n); setDias(null); }}>{plazoTxt(n)}</button>)}
           </div>
           <div class="small" id="an-perfil-l">Perfil (solo para esta consulta)</div>
           <div class="asis-chips" role="group" aria-labelledby="an-perfil-l">
@@ -154,7 +160,7 @@ function Investigando({ paso }: { paso: number }) {
 }
 
 function encabezado(r: ResultadoAnalisis) {
-  return `Perfil ${PERFIL[r.perfil].toLowerCase()}${r.perfil_puntual ? ' (solo esta consulta)' : ''} · ${plazoTxt(r.plazo_meses)}`;
+  return `Perfil ${PERFIL[r.perfil].toLowerCase()}${r.perfil_puntual ? ' (solo esta consulta)' : ''} · ${plazoR(r)}`;
 }
 /** Frase del resultado, armada con reglas (sin montos, para que el ojito no tenga nada que tapar). */
 function frase(r: ResultadoAnalisis, top: AltAnalisis | undefined) {
@@ -171,7 +177,7 @@ function Resultado({ r, por, abrir }: { r: ResultadoAnalisis; por: Map<string, A
   return (
     <article class="asis-card an-card" data-testid="an-resultado" aria-label={`Resultado del análisis. ${frase(r, top)}`}>
       <div class="asis-card-top"><span class="v-tag v-an">Análisis</span><span class="small">{encabezado(r)}</span></div>
-      <div class="asis-tit">Dónde poner {fmtAbrev(r.monto)} por {plazoTxt(r.plazo_meses)}</div>
+      <div class="asis-tit">Dónde poner {fmtAbrev(r.monto)} por {plazoR(r)}</div>
       <div class="asis-txt">{frase(r, top)}</div>
       {perfora.length > 0 && (
         <div class="an-alerta" role="note" data-testid="an-perfora">
@@ -238,7 +244,7 @@ function Comparacion({ r, por, cerrar, abrir }: { r: ResultadoAnalisis; por: Map
     <Hoja titulo="Comparación" cerrar={cerrar} testid="an-comparacion">
       <div class="an-resumen">
         <span class="an-big num">{fmtAbrev(r.monto)}</span>
-        <span class="small">{plazoTxt(r.plazo_meses)} · Perfil {PERFIL[r.perfil].toLowerCase()}{r.perfil_puntual ? ' (solo esta consulta)' : ''}</span>
+        <span class="small">{plazoR(r)} · Perfil {PERFIL[r.perfil].toLowerCase()}{r.perfil_puntual ? ' (solo esta consulta)' : ''}</span>
         <span class="small">Datos al {fmtFechaHora(r.generado)} · ordenado por escenario central</span>
       </div>
       <div class="an-seg" role="group" aria-label="Escenario">
@@ -288,7 +294,7 @@ function Detalle({ r, a, cerrar }: { r: ResultadoAnalisis; a: AltAnalisis; cerra
   return (
     <Hoja titulo={a.nombre} cerrar={cerrar} testid="an-detalle">
       <div class="an-resumen">
-        <span class="small">Ganancia en {plazoTxt(r.plazo_meses)} · central</span>
+        <span class="small">Ganancia en {plazoR(r)} · central</span>
         <span class="an-big num">{fmtAbrev(a.ganancia.central, { signoMas: true })}</span>
         <span class="small">{ptsTxt(a.pts_inflacion.central)} vs inflación · {a.tasa_txt}</span>
         {!a.verificado && <span class="small an-err">No verificado: el dato de la web no se pudo confirmar. Tomalo como aproximado.</span>}

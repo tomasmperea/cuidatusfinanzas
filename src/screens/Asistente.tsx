@@ -160,7 +160,7 @@ export function HojaAsistente({ cerrar, inicial, abrirConv }: { cerrar: () => vo
     const r = await api.investigar({ ...p, conversacion: conv.id });
     setMsgs((x) => [...x, { de: 'ia', id: null, r: { tipo: 'analisis', texto: '', analisis_id: r.id } }]);
   };
-  const reintentar = (e: EstadoAnalisis) => lanzar({ pregunta: e.pregunta, monto: Number(e.monto), plazo_meses: e.plazo_meses,
+  const reintentar = (e: EstadoAnalisis) => lanzar({ pregunta: e.pregunta, monto: Number(e.monto), plazo_meses: e.plazo_meses, plazo_dias: e.plazo_dias ?? null,
     desde: e.desde > hoyAR() ? e.desde : undefined, perfil: e.perfil_puntual ? e.perfil : null });
   const marcar = async (i: number, accion: 'guardar' | 'recordar') => {
     const m = msgs[i];
