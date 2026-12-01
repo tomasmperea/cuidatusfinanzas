@@ -91,15 +91,7 @@ function AjustesError({ reload }: { reload: () => void }) {
 function Aviso({ k }: { k: Kpis }) {
   const p = k.piso;
   const min = <span class="nw">{fmtEntero(k.minimo_90d.saldo)}</span>;
-  if (!p.primer_dia_bajo_piso) {
-    return (
-      <section class="aviso ok" aria-label="Aviso de valle">
-        <span class="sr">{`Sin valles bajo el piso en 90 días. Mínimo ${fmtExacto(k.minimo_90d.saldo)} el ${fmtDia(k.minimo_90d.fecha)}.`}</span>
-        <Icon n="ok" color="var(--good)" size={22} />
-        <div class="num" aria-hidden="true"><div class="tit">No perforás el piso</div><div class="det">Mínimo {min} el {fmtDDMM(k.minimo_90d.fecha)}</div></div>
-      </section>
-    );
-  }
+  if (!p.primer_dia_bajo_piso) return null; // sin valle no hay tarjeta: el mínimo ya está en "Mínimo 90 días"
   return (
     <section class="aviso" data-testid="aviso" aria-label="Aviso de valle">
       <span class="sr">{`El ${fmtDia(p.primer_dia_bajo_piso)} tu saldo perfora el piso de ${fmtEntero(p.umbral)}. ` +
