@@ -21,7 +21,7 @@ export function Compromisos() {
               <section class="card" aria-label={nombre} style="gap:2px;padding:14px 16px 4px">
                 <div class="cardhead">
                   <h2 style="display:flex;align-items:center;gap:8px">
-                    <Icon n={items[0].tipo === 'fijo' ? 'casa' : 'card'} size={18} />{nombre}
+                    <Icon n={items[0].tipo === 'tc' ? 'card' : 'casa'} size={18} />{nombre}
                   </h2>
                   <span class="tot"><Monto n={tot} titulo={`${nombre} · pendiente en 90 días`} cls="num" aprox={pend.some(montoEstimado)}
                     usd={usd > 0 ? `+ ${fmtUSD(usd)} de la reserva` : undefined} /></span>

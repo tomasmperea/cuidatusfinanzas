@@ -105,7 +105,7 @@ export interface Calendario {
   dias: CalDia[];
 }
 export interface Compromiso {
-  fecha: string; tipo: 'tc' | 'fijo'; tarjeta: string | null; concepto: string; monto_ars: number; monto_usd: number;
+  fecha: string; tipo: 'tc' | 'fijo' | 'servicio'; tarjeta: string | null; concepto: string; monto_ars: number; monto_usd: number;
   origen: 'resumen_confirmado' | 'estimado' | 'fijo_estimado' | string; base: string; estado_ciclo: string; vto_banco: string | null;
   detalle: Record<string, any>;
 }

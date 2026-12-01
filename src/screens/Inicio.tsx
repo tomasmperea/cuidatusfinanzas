@@ -159,7 +159,7 @@ export function esPagado(c: { estado?: string; estado_ciclo?: string }): boolean
 }
 
 const ORIGEN: Record<string, string> = {
-  resumen_confirmado: 'resumen confirmado', estimado: 'estimado', fijo_estimado: 'fijo', recurrente_estimado: 'recurrente estimado', expenless: 'real',
+  resumen_confirmado: 'resumen confirmado', factura: 'factura', estimado: 'estimado', fijo_estimado: 'fijo', recurrente_estimado: 'recurrente estimado', expenless: 'real',
 };
 export function origenTexto(o?: string): string {
   return o ? ORIGEN[o] || o : '';
@@ -167,7 +167,7 @@ export function origenTexto(o?: string): string {
 
 /** El monto es una estimación (no viene de un resumen, de un pago real ni de un fijo sin ajuste). */
 export function montoEstimado(c: { origen?: string; base?: string }): boolean {
-  if (!c.origen || c.origen === 'resumen_confirmado' || c.origen === 'expenless') return false;
+  if (!c.origen || c.origen === 'resumen_confirmado' || c.origen === 'factura' || c.origen === 'expenless') return false;
   if (c.origen === 'fijo_estimado') return c.base ? c.base.includes('icl') : true;   // sin base (calendario): proyectado
   return true;
 }
@@ -176,12 +176,14 @@ function montoTexto(c: Compromiso): string {
   if (esPagado(c)) return 'pagado';
   if (c.origen === 'resumen_confirmado') return 'del resumen';
   if (c.origen === 'expenless') return 'real';
+  if (c.origen === 'factura') return 'de la factura';
   if (c.origen === 'fijo_estimado') return c.base?.includes('icl') ? 'estimado (ajuste ICL)' : 'fijo';
   if (c.tipo === 'tc') return 'estimado (falta el resumen)';
+  if (c.tipo === 'servicio') return 'estimado (falta la factura)';
   return 'estimado';
 }
-/** La fecha de pago es estimada: el banco todavía no informó el cierre de ese ciclo. */
-const fechaEstimada = (c: Compromiso) => c.tipo === 'tc' && c.estado_ciclo === 'estimado';
+/** La fecha de pago es estimada: el banco todavía no informó el cierre de ese ciclo (o falta la factura del servicio). */
+const fechaEstimada = (c: Compromiso) => (c.tipo === 'tc' && c.estado_ciclo === 'estimado') || c.detalle?.fecha_estimada === true;
 
 /** Texto completo para lectores de pantalla. */
 export function ariaCompromiso(c: Compromiso): string {
