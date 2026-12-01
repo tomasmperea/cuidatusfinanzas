@@ -115,7 +115,7 @@ export interface Bloque {
   gasto_variable: number; liquidez_libre: number; otros_ingresos: number; liquidez_libre_con_otros_ingresos: number;
 }
 export interface IngresosEgresos {
-  mes: string; hoy: string; escenario?: string; estado_mes: string; real_hasta: string; datos_backup_hasta: string | null;
+  mes: string; hoy: string; escenario?: string; estado_mes: string; real_hasta: string | null; datos_backup_hasta: string | null;
   real: Bloque; proyectado: Bloque; total: Bloque;
   detalle: Array<{ fecha: string; grupo: string; concepto: string; monto: number; fuente: string; origen: string }>;
 }

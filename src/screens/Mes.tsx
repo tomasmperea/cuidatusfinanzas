@@ -97,13 +97,13 @@ function IngresosEgresosCard({ d }: { d: IngresosEgresos }) {
   return (
     <>
       <section class={`hero-card ${libre < 0 ? 'durazno' : 'menta'}`} data-testid="mes-libre"
-        aria-label={`Ingresos vs. egresos de ${nombreMes(d.mes)}, real hasta el ${fmtDDMM(d.real_hasta)} más proyectado`}>
+        aria-label={`Ingresos vs. egresos de ${nombreMes(d.mes)}, ${d.real_hasta ? `real hasta el ${fmtDDMM(d.real_hasta)} más proyectado` : 'proyectado'}`}>
         <div class="eyebrow">{libre < 0 ? `Te falta en ${nombreMes(d.mes)}` : `Te queda libre en ${nombreMes(d.mes)}`}</div>
         <div class="hero-num">
           <Monto n={libre} titulo="Liquidez libre del mes" cls="num"
             extra={[['Otros ingresos', fmtExacto(t.otros_ingresos)], ['Con otros ingresos', fmtExacto(t.liquidez_libre_con_otros_ingresos)]]} />
         </div>
-        <div class="small">Ingresos menos fijos y gasto variable · real hasta el {fmtDDMM(d.real_hasta)}, después proyectado</div>
+        <div class="small">Ingresos menos fijos y gasto variable · {d.real_hasta ? `real hasta el ${fmtDDMM(d.real_hasta)}, después proyectado` : 'proyectado'}</div>
       </section>
       <div class="minis" aria-label="Detalle del mes">
         {filas.map(([k, v, , ex], i) => (
