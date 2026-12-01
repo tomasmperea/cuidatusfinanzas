@@ -14,6 +14,7 @@ const P: Record<string, ComponentChildren> = {
   est: <><circle cx="12" cy="12" r="9" stroke-dasharray="3 3" /><path d="M9 12h6" /></>,
   abierto: <><circle cx="12" cy="12" r="9" stroke-dasharray="3 3" /><path d="M12 8v4l2.5 1.5" /></>,
   casa: <><path d="M3 11 12 4l9 7" /><path d="M5 10v10h5v-6h4v6h5V10" /></>,
+  llama: <><path d="M12 3c1 3.5 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.6 1.4-4.3 2.6-5.4.2 1.7 1 2.9 2.2 3.4C11.4 9.2 11 6 12 3z" /></>,
   warn: <><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4" /><path d="M12 17.5v.01" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><path d="M12 7.5v.01" /></>,
   usd: <><circle cx="12" cy="12" r="9" /><path d="M14.5 9.2c-.5-.9-1.5-1.4-2.6-1.4-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.7.8 2.7 2.1-1.2 2.1-2.7 2.1c-1.2 0-2.2-.5-2.7-1.5" /><path d="M12 6v1.8" /><path d="M12 16.2V18" /></>,
